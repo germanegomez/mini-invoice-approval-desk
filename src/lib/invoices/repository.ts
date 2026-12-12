@@ -289,11 +289,22 @@ export async function listInvoices(
   const parts = scopedWhere(scope, filters);
   const limit = pushParameter(parts, filters.limit + 1);
   const rows = await query<HeaderRow>(`
-    SELECT ${HEADER_COLUMNS}
-      FROM portal.invoices_v1 i
-     WHERE ${parts.clauses.join(" AND ")}
-     ORDER BY i.updated_at DESC, i.universal_raw_id DESC
-     LIMIT ${limit}
+    WITH page_keys AS MATERIALIZED (
+      SELECT i.universal_raw_id
+        FROM portal.invoices_v1 i
+       WHERE ${parts.clauses.join(" AND ")}
+       ORDER BY i.updated_at DESC, i.universal_raw_id DESC
+       LIMIT ${limit}
+    )
+    SELECT page.*
+      FROM page_keys k
+      CROSS JOIN LATERAL (
+        SELECT ${HEADER_COLUMNS}
+          FROM portal.invoices_v1 i
+         WHERE i.universal_raw_id = k.universal_raw_id
+         LIMIT 1
+      ) page
+     ORDER BY page.updated_at DESC, page.universal_raw_id DESC
   `, parts.parameters);
   const hasNextPage = rows.length > filters.limit;
   const visible = rows.slice(0, filters.limit).map(mapInvoiceSummary);
@@ -432,43 +443,28 @@ export function readActorPermissions(query: QueryExecutor, actor: string) {
   `, [actor]);
 }
 
-export async function getFilterOptions(
+export async function getListMetadata(
   query: QueryExecutor,
   scope: InvoiceReadScope,
-): Promise<FilterOptions> {
-  const stageParts = scopedWhere(scope);
-  const preparationParts = scopedWhere(scope);
-  const currencyParts = scopedWhere(scope);
-  const [stages, preparations, currencies, vendors] = await Promise.all([
-    query<{ value: ProcessingStage }>(`
-      SELECT DISTINCT i.processing_stage AS value
-        FROM portal.invoices_v1 i
-       WHERE ${stageParts.clauses.join(" AND ")}
-       ORDER BY value
-    `, stageParts.parameters),
-    query<{ value: PreparationStatus }>(`
-      SELECT DISTINCT i.preparation_status AS value
-        FROM portal.invoices_v1 i
-       WHERE ${preparationParts.clauses.join(" AND ")}
-       ORDER BY value
-    `, preparationParts.parameters),
-    query<{ value: string }>(`
-      SELECT DISTINCT i.moneda AS value
-        FROM portal.invoices_v1 i
-       WHERE ${currencyParts.clauses.join(" AND ")} AND i.moneda ~ '^[A-Z]{3}$'
-       ORDER BY value
-    `, currencyParts.parameters),
+): Promise<{ filterOptions: FilterOptions; stats: InvoiceStats }> {
+  const parts = scopedWhere(scope);
+  const [vendors, stats] = await Promise.all([
     query<{ value: string }>(`
       SELECT DISTINCT i.razon_social_emisor AS value FROM portal.invoices_v1 i
-       WHERE ${stageParts.clauses.join(" AND ")} AND NULLIF(trim(i.razon_social_emisor), '') IS NOT NULL
+       WHERE ${parts.clauses.join(" AND ")} AND NULLIF(trim(i.razon_social_emisor), '') IS NOT NULL
        ORDER BY value
-    `, stageParts.parameters),
+    `, parts.parameters),
+    getInvoiceStats(query, scope),
   ]);
   return {
-    vendors: vendors.map(row => row.value),
-    processingStages: stages.map((row) => row.value),
-    preparationStatuses: preparations.map((row) => row.value),
-    currencies: currencies.map((row) => row.value),
+    stats,
+    filterOptions: {
+      vendors: vendors.map(row => row.value),
+      processingStages: stats.processingStages.map(row => row.code as ProcessingStage),
+      preparationStatuses: stats.preparationStatuses.map(row => row.code as PreparationStatus),
+      currencies: stats.currencyTotals.flatMap(row =>
+        row.currency !== null && /^[A-Z]{3}$/.test(row.currency) ? [row.currency] : []),
+    },
   };
 }
 

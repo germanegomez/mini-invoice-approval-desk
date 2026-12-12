@@ -85,7 +85,7 @@ function dependencies(overrides: Partial<InvoiceControllerDependencies> = {}): I
     resolveScope: async () => allInvoiceReadScope(),
     list: async () => ({ data: [summary], nextCursor: null }),
     detail: async () => detail,
-    filterOptions: async () => ({ processingStages: ["linked_duplicate"], preparationStatuses: ["classified"], vendors: [], currencies: ["ARS"] }),
+    listMetadata: async () => ({ stats, filterOptions: { processingStages: ["linked_duplicate"], preparationStatuses: ["classified"], vendors: [], currencies: ["ARS"] } }),
     stats: async () => stats,
     audit: async () => undefined,
     createRequestId: () => "00000000-0000-4000-8000-000000000059",
@@ -293,12 +293,17 @@ test("authorized all and configured empty ID scopes return an empty dashboard pa
       dependencies({
         resolveScope: async () => scope,
         list: async (value) => { received.push(value); return { data: [], nextCursor: null }; },
-        filterOptions: async (value) => { received.push(value); return { processingStages: [], preparationStatuses: [], vendors: [], currencies: [] }; },
-        stats: async (value) => { received.push(value); return { categories: [], totalCount: 0, processingStages: [], preparationStatuses: [], currencyTotals: [] }; },
+        listMetadata: async (user, value) => {
+          assert.equal(user.id, "7");
+          received.push(value);
+          return { stats: { ...stats, totalCount: 0 }, filterOptions: {
+            processingStages: [], preparationStatuses: [], vendors: [], currencies: [],
+          } };
+        },
       }),
     );
     assert.equal(response.status, 200);
-    assert.deepEqual(received, [scope, scope, scope]);
+    assert.deepEqual(received, [scope, scope]);
     assert.deepEqual((await response.json()).data, []);
   }
 });
@@ -334,12 +339,15 @@ test("list, filter options and indicators receive the exact same server scope", 
     dependencies({
       resolveScope: async () => scope,
       list: async (value) => { received.push(value); return { data: [summary], nextCursor: null }; },
-      filterOptions: async (value) => { received.push(value); return { processingStages: [], preparationStatuses: [], vendors: [], currencies: [] }; },
-      stats: async (value) => { received.push(value); return stats; },
+      listMetadata: async (user, value) => {
+        assert.equal(user.id, "7");
+        received.push(value);
+        return { stats, filterOptions: { processingStages: [], preparationStatuses: [], vendors: [], currencies: [] } };
+      },
     }),
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(received, [scope, scope, scope]);
+  assert.deepEqual(received, [scope, scope]);
 });
 
 test("direct detail access conceals missing or out-of-scope IDs and audits only identifiers", async () => {
