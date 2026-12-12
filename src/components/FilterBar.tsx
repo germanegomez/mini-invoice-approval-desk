@@ -15,8 +15,8 @@ interface FilterBarProps {
   onSearchChange: (search: string) => void;
   selectedVendor: string;
   onVendorChange: (vendor: string) => void;
-  vendors: string[];
-  totalResults: number;
+  vendors?: string[];
+  totalResults?: number;
 }
 
 export function FilterBar({
@@ -66,11 +66,11 @@ export function FilterBar({
         <div className="flex-1 sm:w-60 min-w-0">
           <Select value={selectedVendor} onValueChange={onVendorChange}>
             <SelectTrigger aria-label="Filter by vendor" className="w-full h-8 sm:h-9 text-xs sm:text-sm">
-              <SelectValue placeholder="All Vendors" />
+              <SelectValue>{selectedVendor === "ALL" ? `All Vendors (${vendors?.length ?? "—"})` : selectedVendor.slice(7)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Vendors ({vendors.length})</SelectItem>
-              {vendors.map((v) => (
+              <SelectItem value="ALL">All Vendors ({vendors?.length ?? "—"})</SelectItem>
+              {vendors?.map((v) => (
                 <SelectItem key={v} value={"vendor:" + v}>
                   {v}
                 </SelectItem>
@@ -94,7 +94,7 @@ export function FilterBar({
       {/* Counter */}
       <div className="hidden lg:flex items-center text-xs font-mono text-zinc-500 dark:text-zinc-400 pl-2 shrink-0">
         <span>
-          Showing <strong className="text-zinc-900 dark:text-zinc-200 font-bold">{totalResults}</strong> invoices
+          Showing <strong className="text-zinc-900 dark:text-zinc-200 font-bold">{totalResults ?? "—"}</strong> invoices
         </span>
       </div>
     </div>

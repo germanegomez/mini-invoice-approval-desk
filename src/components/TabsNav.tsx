@@ -5,7 +5,7 @@ import { Clock, AlertTriangle, CheckSquare } from "lucide-react";
 interface TabsNavProps {
   currentTab: TabType;
   onTabChange: (tab: TabType) => void;
-  counts: Record<DisplayCategory, number>;
+  counts?: Record<DisplayCategory, number>;
 }
 
 export function TabsNav({ currentTab, onTabChange, counts }: TabsNavProps) {
@@ -13,21 +13,21 @@ export function TabsNav({ currentTab, onTabChange, counts }: TabsNavProps) {
     {
       id: "processing" as TabType,
       label: "Processing",
-      count: counts.PROCESSING,
+      count: counts?.PROCESSING,
       icon: Clock,
       hasAlert: false,
     },
     {
       id: "needs_review" as TabType,
       label: "Needs Review",
-      count: counts.NEEDS_REVIEW,
+      count: counts?.NEEDS_REVIEW,
       icon: AlertTriangle,
-      hasAlert: counts.NEEDS_REVIEW > 0,
+      hasAlert: (counts?.NEEDS_REVIEW ?? 0) > 0,
     },
     {
       id: "approved_rejected" as TabType,
       label: "Approved & Rejected",
-      count: counts.APPROVED + counts.REJECTED,
+      count: counts ? counts.APPROVED + counts.REJECTED : undefined,
       icon: CheckSquare,
       hasAlert: false,
     },
@@ -68,7 +68,7 @@ export function TabsNav({ currentTab, onTabChange, counts }: TabsNavProps) {
                     : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700/60"
                 }`}
               >
-                {tab.count}
+                {tab.count ?? "—"}
               </span>
             </button>
           );

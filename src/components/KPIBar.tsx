@@ -5,7 +5,7 @@ import { currencyLabel, formatCurrency } from "@/lib/utils";
 import { Clock, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 
 interface KPIBarProps {
-  stats: CategoryStats[];
+  stats?: CategoryStats[];
 }
 
 export function KPIBar({ stats }: KPIBarProps) {
@@ -53,8 +53,8 @@ export function KPIBar({ stats }: KPIBarProps) {
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 w-full">
       {cards.map((card) => {
         const Icon = card.icon;
-        const group = stats.find(entry => entry.code === card.code);
-        const count = group?.count ?? 0;
+        const group = stats?.find(entry => entry.code === card.code);
+        const count = stats ? group?.count ?? 0 : undefined;
         const totals = (group?.currencyTotals ?? [])
           .filter(total => currencyLabel(total.currency) !== "—")
           .sort((a, b) => currencyRank(a.currency) - currencyRank(b.currency));
@@ -68,7 +68,7 @@ export function KPIBar({ stats }: KPIBarProps) {
                 {card.title}
               </span>
               <div className={`p-1 sm:p-1.5 rounded-lg ${card.accentBg} ${card.textColor} shrink-0`}>
-                <Icon className={`w-3 h-3 sm:w-4 sm:h-4 ${card.pulse && count > 0 ? "animate-pulse" : ""}`} />
+                <Icon className={`w-3 h-3 sm:w-4 sm:h-4 ${card.pulse && (count ?? 0) > 0 ? "animate-pulse" : ""}`} />
               </div>
             </div>
 
@@ -80,7 +80,7 @@ export function KPIBar({ stats }: KPIBarProps) {
                 }) : count === 0 ? formatCurrency(0, "ARS") : "—"}
               </div>
               <div className="self-start sm:self-auto inline-flex items-center px-1.5 py-0.5 rounded text-[9px] sm:text-xs font-mono font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 whitespace-nowrap">
-                {count} {count === 1 ? "inv" : "invs"}
+                {count ?? "—"} {count === 1 ? "inv" : "invs"}
               </div>
             </div>
 
