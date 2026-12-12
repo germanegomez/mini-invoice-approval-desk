@@ -16,6 +16,14 @@ test("the decision table partitions all signal combinations and the three tabs e
   }
 });
 
+test("cards render a zero only after statistics arrive", () => {
+  const pending = renderToStaticMarkup(createElement(KPIBar, {}));
+  assert.doesNotMatch(pending, /0 invs|\$0,00/);
+  const empty = renderToStaticMarkup(createElement(KPIBar, { stats: [] }));
+  assert.equal(empty.match(/0 invs/g)?.length, 4);
+  assert.equal(empty.match(/\$0,00/g)?.length, 4);
+});
+
 test("currency cards distinguish missing, zero, invalid and multiple amounts", () => {
   const money = (currency: string | null, amount: string | null): CurrencyTotal => ({
     currency, amount, includedCount: amount === null ? 0 : 1, excludedCount: amount === null ? 1 : 0,

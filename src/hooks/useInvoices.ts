@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   InvoiceDetail,
   TabType,
@@ -31,15 +32,14 @@ async function readJson<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-export function useInvoicesQuery(filters: InvoiceQueryFilters, enabled = true) {
-  return useQuery<InvoiceListResponse>({
-    queryKey: ["invoices", filters],
-    enabled,
+function invoiceListOptions(filters: InvoiceQueryFilters) {
+  const params = new URLSearchParams({ limit: "25" });
+  for (const [name, value] of Object.entries(filters)) {
+    if (value) params.set(name, value);
+  }
+  return queryOptions({
+    queryKey: ["invoices", params.toString()],
     queryFn: async ({ signal }) => {
-      const params = new URLSearchParams({ limit: "25" });
-      for (const [name, value] of Object.entries(filters)) {
-        if (value) params.set(name, value);
-      }
       return readJson<InvoiceListResponse>(
         await fetch(`/api/invoices?${params}`, { cache: "no-store", signal }),
       );
@@ -48,6 +48,15 @@ export function useInvoicesQuery(filters: InvoiceQueryFilters, enabled = true) {
     staleTime: 0,
     retry: false,
   });
+}
+
+export function useInvoicesQuery(filters: InvoiceQueryFilters, enabled = true) {
+  const client = useQueryClient();
+  const list = useQuery({ ...invoiceListOptions(filters), enabled });
+  useEffect(() => {
+    void client.prefetchQuery(invoiceListOptions({ tab: "needs_review" }));
+  }, [client]);
+  return list;
 }
 
 export function useInvoiceDetailQuery(id: number | null, editing = false) {

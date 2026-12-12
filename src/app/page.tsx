@@ -24,5 +24,9 @@ export default async function ApprovalDeskPage({ searchParams }: { searchParams:
     redirect("/login");
   }
   const id = Number((await searchParams).invoice);
-  return <QueryProvider key={actorId}><ApprovalDeskClient weeklyReport={weeklyReport} initialInvoice={Number.isSafeInteger(id) && id > 0 ? id : null} /></QueryProvider>;
+  return (
+    <QueryProvider key={actorId}>
+      <ApprovalDeskClient weeklyReport={weeklyReport} initialInvoice={Number.isSafeInteger(id) && id > 0 ? id : null} />
+    </QueryProvider>
+  );
 }
