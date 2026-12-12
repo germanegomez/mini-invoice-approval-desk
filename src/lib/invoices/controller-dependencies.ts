@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { requireAuthenticatedUser } from "@/lib/auth/guard";
 import { resolveInvoiceReadScope } from "./scope-resolver";
 import {
-  getFilterOptions,
+  readListMetadata,
   getInvoiceDetail,
   getInvoiceStats,
   listInvoices,
@@ -18,7 +18,7 @@ export const invoiceControllerDependencies: InvoiceControllerDependencies = {
   resolveScope: resolveInvoiceReadScope,
   list: (scope, filters) => listInvoices(postgresQuery, scope, filters),
   detail: (scope, id, actor) => getInvoiceDetail(postgresQuery, scope, id, actor),
-  filterOptions: (scope) => getFilterOptions(postgresQuery, scope),
+  listMetadata: (user, scope) => readListMetadata(user.id, scope),
   stats: (scope) => getInvoiceStats(postgresQuery, scope),
   audit: (actor, id, result, requestId) =>
     recordInvoiceDetailAudit(postgresQuery, actor, id, result, requestId),

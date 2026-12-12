@@ -47,7 +47,10 @@ export interface InvoiceControllerDependencies {
   resolveScope(user: AuthenticatedPortalUser): Promise<InvoiceReadScope>;
   list(scope: InvoiceReadScope, filters: InvoiceFilters): Promise<InvoicePage>;
   detail(scope: InvoiceReadScope, universalRawId: number, actor: string): Promise<InvoiceDetail | null>;
-  filterOptions(scope: InvoiceReadScope): Promise<FilterOptions>;
+  listMetadata(user: AuthenticatedPortalUser, scope: InvoiceReadScope): Promise<{
+    filterOptions: FilterOptions;
+    stats: InvoiceStats;
+  }>;
   stats(scope: InvoiceReadScope): Promise<InvoiceStats>;
   audit(
     actorUserId: string,
@@ -67,10 +70,9 @@ export async function handleInvoiceList(
     const user = await dependencies.authenticate();
     const scope = requireConfiguredInvoiceScope(await dependencies.resolveScope(user));
     const filters = parseInvoiceFilters(new URL(request.url).searchParams);
-    const [page, filterOptions, stats] = await Promise.all([
+    const [page, { filterOptions, stats }] = await Promise.all([
       dependencies.list(scope, filters),
-      dependencies.filterOptions(scope),
-      dependencies.stats(scope),
+      dependencies.listMetadata(user, scope),
     ]);
     return privateJson({
       success: true,
