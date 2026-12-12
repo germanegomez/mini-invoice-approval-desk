@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import { deskContent, secondary } from "./deskStyles";
 import { Header } from "./Header";
@@ -19,6 +19,13 @@ const emptyFilters: FilterState = { processingStage: "", preparationStatus: "", 
 export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null }: { weeklyReport?: boolean; initialInvoice?: number | null }) {
   const [tab, setTab] = useState<TabType>("processing");
   const [search, setSearch] = useState("");
+  const [settledSearch, setSettledSearch] = useState("");
+  const waitingForSearch = search !== "" && search !== settledSearch;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettledSearch(search), 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const [vendor, setVendor] = useState("");
   const [filters, setFilters] = useState(emptyFilters);
   const [advanced, setAdvanced] = useState(false);
@@ -28,11 +35,11 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
     tab, search, vendor, cursor: pages.at(-1),
     ...filters, processingStage: filters.processingStage || undefined,
     preparationStatus: filters.preparationStatus || undefined,
-  });
+  }, !waitingForSearch);
   const [editing, setEditing] = useState(false);
   const detail = useInvoiceDetailQuery(selectedId, editing);
   const data = list.data;
-  const rows = data?.data ?? [];
+  const rows = waitingForSearch ? [] : data?.data ?? [];
   const groups = data?.stats.categories ?? [];
   const counts: Record<DisplayCategory, number> = { PROCESSING: 0, NEEDS_REVIEW: 0, APPROVED: 0, REJECTED: 0 };
   for (const group of groups) counts[group.code] = group.count;
@@ -55,18 +62,18 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
             vendors={data?.filterOptions.vendors ?? []} totalResults={rows.length} />
           <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-mono text-zinc-500">
             <span>{data && formatDateTime(data.lastUpdatedAt)}</span>
-            <button className={secondary} aria-label="Actualizar" title="Actualizar" disabled={list.isFetching} onClick={() => void list.refetch()}><RefreshCw size={14} /></button>
+            <button className={secondary} aria-label="Actualizar" title="Actualizar" disabled={waitingForSearch || list.isFetching} onClick={() => void list.refetch()}><RefreshCw size={14} /></button>
             <button aria-expanded={advanced} aria-controls="advanced-filters" className={secondary} onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={14} />Filtros avanzados</button>
           </div>
           <div id="advanced-filters" hidden={!advanced}><AdvancedFilters value={filters} options={data?.filterOptions} onChange={value => resetPage(() => setFilters(value))} /></div>
           <section aria-label="Invoice List" className="w-full">
-            {list.isError ? <div role="alert" className="rounded-xl border border-rose-500/30 p-6 text-sm text-center">
+            {!waitingForSearch && list.isError ? <div role="alert" className="rounded-xl border border-rose-500/30 p-6 text-sm text-center">
               <p>Unable to load invoices. Check the database connection and try again.</p>
               <button onClick={() => void list.refetch()} className="mt-3 underline underline-offset-4">Try again</button>
-            </div> : <InvoiceTable invoices={rows} selectedInvoiceId={selectedId} isLoading={list.isLoading}
+            </div> : <InvoiceTable invoices={rows} selectedInvoiceId={selectedId} isLoading={waitingForSearch || list.isLoading}
               emptyScope={data?.stats.totalCount === 0} onSelectInvoice={invoice => select(invoice.universalRawId)} />}
           </section>
-          {(next || pages.length > 0) && <nav aria-label="Paginación" className="flex justify-end gap-2">
+          {!waitingForSearch && (next || pages.length > 0) && <nav aria-label="Paginación" className="flex justify-end gap-2">
             <button className={secondary} disabled={!pages.length} onClick={() => setPages(history => history.slice(0,-1))}>Anterior</button>
             <button className={secondary} disabled={!next} onClick={() => next && setPages(history => [...history,next])}>Siguiente</button>
           </nav>}

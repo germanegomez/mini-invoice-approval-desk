@@ -31,16 +31,17 @@ async function readJson<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-export function useInvoicesQuery(filters: InvoiceQueryFilters) {
+export function useInvoicesQuery(filters: InvoiceQueryFilters, enabled = true) {
   return useQuery<InvoiceListResponse>({
     queryKey: ["invoices", filters],
-    queryFn: async () => {
+    enabled,
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ limit: "25" });
       for (const [name, value] of Object.entries(filters)) {
         if (value) params.set(name, value);
       }
       return readJson<InvoiceListResponse>(
-        await fetch(`/api/invoices?${params}`, { cache: "no-store" }),
+        await fetch(`/api/invoices?${params}`, { cache: "no-store", signal }),
       );
     },
     refetchOnWindowFocus: true,
