@@ -38,11 +38,18 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
   }, !waitingForSearch);
   const [editing, setEditing] = useState(false);
   const detail = useInvoiceDetailQuery(selectedId, editing);
-  const data = list.data;
-  const rows = waitingForSearch ? [] : data?.data ?? [];
-  const groups = data?.stats.categories ?? [];
+  const failed = !waitingForSearch && list.isError;
+  const data = waitingForSearch || failed ? undefined : list.data;
+  const rows = data?.data ?? [];
+  const groups = data?.stats.categories;
+  const loading = !failed && !data;
+  let status = "Invoice list loaded.";
+  if (failed) status = "Invoice list unavailable.";
+  else if (loading) status = "Loading invoices…";
+  else if (list.isFetching) status = "Updating invoices…";
+  else if (rows.length === 0) status = "No invoices found.";
   const counts: Record<DisplayCategory, number> = { PROCESSING: 0, NEEDS_REVIEW: 0, APPROVED: 0, REJECTED: 0 };
-  for (const group of groups) counts[group.code] = group.count;
+  for (const group of groups ?? []) counts[group.code] = group.count;
   const next = data?.nextCursor;
   function resetPage(update: () => void) { update(); setPages([]); }
   return (
@@ -56,21 +63,22 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
           <KPIBar stats={groups} />
         </section>
         <div className="space-y-2.5 sm:space-y-4 pt-1 sm:pt-2 w-full">
-          <TabsNav currentTab={tab} counts={counts} onTabChange={value => resetPage(() => setTab(value))} />
+          <TabsNav currentTab={tab} counts={data ? counts : undefined} onTabChange={value => resetPage(() => setTab(value))} />
           <FilterBar search={search} onSearchChange={value => resetPage(() => setSearch(value))}
             selectedVendor={vendor ? "vendor:" + vendor : "ALL"} onVendorChange={value => resetPage(() => setVendor(value === "ALL" ? "" : value.slice(7)))}
-            vendors={data?.filterOptions.vendors ?? []} totalResults={rows.length} />
+            vendors={data?.filterOptions.vendors} totalResults={data?.data.length} />
           <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-mono text-zinc-500">
+            <span role="status" aria-atomic="true">{status}</span>
             <span>{data && formatDateTime(data.lastUpdatedAt)}</span>
-            <button className={secondary} aria-label="Actualizar" title="Actualizar" disabled={waitingForSearch || list.isFetching} onClick={() => void list.refetch()}><RefreshCw size={14} /></button>
+            <button className={secondary} aria-label="Actualizar" title="Actualizar" aria-disabled={waitingForSearch || list.isFetching} onClick={() => { if (!waitingForSearch && !list.isFetching) void list.refetch(); }}><RefreshCw size={14} /></button>
             <button aria-expanded={advanced} aria-controls="advanced-filters" className={secondary} onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={14} />Filtros avanzados</button>
           </div>
           <div id="advanced-filters" hidden={!advanced}><AdvancedFilters value={filters} options={data?.filterOptions} onChange={value => resetPage(() => setFilters(value))} /></div>
-          <section aria-label="Invoice List" className="w-full">
-            {!waitingForSearch && list.isError ? <div role="alert" className="rounded-xl border border-rose-500/30 p-6 text-sm text-center">
+          <section aria-busy={loading || list.isFetching} aria-label="Invoice List" className="w-full">
+            {failed ? <div role="alert" className="rounded-xl border border-rose-500/30 p-6 text-sm text-center">
               <p>Unable to load invoices. Check the database connection and try again.</p>
               <button onClick={() => void list.refetch()} className="mt-3 underline underline-offset-4">Try again</button>
-            </div> : <InvoiceTable invoices={rows} selectedInvoiceId={selectedId} isLoading={waitingForSearch || list.isLoading}
+            </div> : <InvoiceTable invoices={rows} selectedInvoiceId={selectedId} isLoading={loading}
               emptyScope={data?.stats.totalCount === 0} onSelectInvoice={invoice => select(invoice.universalRawId)} />}
           </section>
           {!waitingForSearch && (next || pages.length > 0) && <nav aria-label="Paginación" className="flex justify-end gap-2">

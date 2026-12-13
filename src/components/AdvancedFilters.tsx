@@ -31,6 +31,7 @@ export function AdvancedFilters({ value, options, onChange }: AdvancedFiltersPro
           value={value.processingStage}
         >
           <option value="">Todos los estados de procesamiento</option>
+          {value.processingStage && !options?.processingStages.includes(value.processingStage) && <option value={value.processingStage}>{value.processingStage}</option>}
           {options?.processingStages.map((status) => <option key={status} value={status}>{status}</option>)}
         </select>
         <select
@@ -40,6 +41,7 @@ export function AdvancedFilters({ value, options, onChange }: AdvancedFiltersPro
           value={value.preparationStatus}
         >
           <option value="">Todos los estados de preparación</option>
+          {value.preparationStatus && !options?.preparationStatuses.includes(value.preparationStatus) && <option value={value.preparationStatus}>{value.preparationStatus}</option>}
           {options?.preparationStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
         </select>
         <select
@@ -49,6 +51,7 @@ export function AdvancedFilters({ value, options, onChange }: AdvancedFiltersPro
           value={value.currency}
         >
           <option value="">Todas las monedas</option>
+          {value.currency && !options?.currencies.includes(value.currency) && <option value={value.currency}>{currencyNames[value.currency] ?? value.currency}</option>}
           {options?.currencies.map((currency) => <option key={currency} value={currency}>{currencyNames[currency] ?? currency}</option>)}
         </select>
         <div className="grid grid-cols-2 gap-2">
