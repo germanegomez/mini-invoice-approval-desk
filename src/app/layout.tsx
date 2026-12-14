@@ -1,3 +1,4 @@
+import { DeskHistoryNavigation } from "@/components/DeskLink";
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
@@ -19,6 +20,7 @@ export default function RootLayout({
     <html lang="es-AR" suppressHydrationWarning className="overflow-x-hidden">
       <body className="min-h-screen w-full max-w-full overflow-x-hidden bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-sans antialiased selection:bg-amber-500/30 selection:text-amber-600 dark:selection:text-amber-200 transition-colors duration-150">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+          <DeskHistoryNavigation />
           {children}
         </ThemeProvider>
       </body>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useListMetrics, VisitMetric } from "@/hooks/useListMetrics";
+import { useListMetrics } from "@/hooks/useListMetrics";
 import { useEffect, useState } from "react";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import { deskContent, secondary } from "./deskStyles";
@@ -56,7 +56,6 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
   function resetPage(update: () => void) { update(); setPages([]); }
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col transition-colors duration-150">
-      {metricsEnabled && <VisitMetric />}
       <Header weeklyReport={weeklyReport} />
 
       {/* Main Container */}
@@ -65,7 +64,7 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
           <KPIBar stats={groups} />
         </section>
         <div className="space-y-2.5 sm:space-y-4 pt-1 sm:pt-2 w-full">
-          <TabsNav currentTab={tab} counts={data ? counts : undefined} onTabChange={value => { if (value !== tab) { begin("open"); resetPage(() => setTab(value)); } }} />
+          <TabsNav currentTab={tab} counts={data ? counts : undefined} onTabChange={value => { if (value !== tab || pages.length) { begin(value === tab ? "page" : "tab"); resetPage(() => setTab(value)); } }} />
           <FilterBar search={search} onSearchChange={value => { begin("search"); resetPage(() => setSearch(value)); }}
             selectedVendor={vendor ? "vendor:" + vendor : "ALL"} onVendorChange={value => { begin("vendor"); resetPage(() => setVendor(value === "ALL" ? "" : value.slice(7))); }}
             vendors={data?.filterOptions.vendors} totalResults={data?.data.length} />
