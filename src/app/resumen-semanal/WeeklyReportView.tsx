@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { DeskLink } from "@/components/DeskLink";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, CheckCheck, ChevronDown, ChevronRight, CircleCheck,
   Clock3, Inbox, Layers, RotateCcw, Timer, TriangleAlert, type LucideIcon,
@@ -82,7 +82,7 @@ function CaseGroup({ group }: { group: WeeklyReport["groups"][number] }) {
       <span className={`${countBadge} ${tone.tint} ${tone.ink}`}>{group.count}</span>
     </summary>
     <ul className="mt-2 flex flex-wrap gap-3 pl-6">{group.ids.map(id =>
-      <li key={id}><Link className={linkStyle} href={`/?invoice=${id}`}>Factura #{id}</Link></li>)}</ul>
+      <li key={id}><DeskLink className={linkStyle} href={`/?invoice=${id}`}>Factura #{id}</DeskLink></li>)}</ul>
   </details>;
 }
 
@@ -94,7 +94,7 @@ export function WeeklyReportView({ report, week, latest }: { report: WeeklyRepor
   const openIntervention = interventions.some(g => g.count > 0);
   const InterventionIcon = openIntervention ? TriangleAlert : CircleCheck;
   return <><Header /><main className={deskContent}>
-    <Link href="/" className={`inline-flex ${linkStyle}`}>‹ Volver a Facturas</Link>
+    <DeskLink href="/" className={`inline-flex ${linkStyle}`}>‹ Volver a Facturas</DeskLink>
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Resumen semanal</h1>
         <p className="mt-1 text-sm font-medium">Del {formatDate(week)} al {formatDate(shiftDate(week, 6))}</p>

@@ -1,3 +1,4 @@
+import { sampleVisit } from "@/lib/list-metrics";
 import { redirect } from "next/navigation";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { ApprovalDeskClient } from "@/components/ApprovalDeskClient";
@@ -26,7 +27,7 @@ export default async function ApprovalDeskPage({ searchParams }: { searchParams:
   const id = Number((await searchParams).invoice);
   return (
     <QueryProvider key={actorId}>
-      <ApprovalDeskClient weeklyReport={weeklyReport} initialInvoice={Number.isSafeInteger(id) && id > 0 ? id : null} />
+      <ApprovalDeskClient metricsEnabled={sampleVisit()} weeklyReport={weeklyReport} initialInvoice={Number.isSafeInteger(id) && id > 0 ? id : null} />
     </QueryProvider>
   );
 }
