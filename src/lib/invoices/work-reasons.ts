@@ -1,10 +1,10 @@
 import type { PostApprovalJobStatus, ProcessingStage } from "@/types/invoice";
 
 export const workReasons: Record<string, string> = {
-  review_extraction: "Revisión del comprobante",
-  possible_duplicate: "Comparar posible duplicado",
-  intervention: "Revisar error de procesamiento",
-  conflicting_signals: "Revisar estados incompatibles",
+  review_extraction: "Review invoice extraction",
+  possible_duplicate: "Compare possible duplicate",
+  intervention: "Review processing error",
+  conflicting_signals: "Review conflicting statuses",
   send_to_sector: "Send for sector approval",
   sector_approval: "Pending sector approval",
   direction_approval: "Pending management approval",
@@ -12,13 +12,13 @@ export const workReasons: Record<string, string> = {
   post_approval: "Post-approval processing",
   processing: "Automatic processing",
   retry: "Retry scheduled",
-  classify_items: "Imputar renglones",
-  enqueue_continuation: "Encolar continuación contable",
-  processed: "Procesado",
-  linked_duplicate: "Duplicado vinculado",
-  rejected_final: "Rechazo definitivo",
-  cancelled_internal: "Cancelado internamente",
-  exception_closed: "Excepción cerrada",
+  classify_items: "Classify line items",
+  enqueue_continuation: "Queue accounting processing",
+  processed: "Processed",
+  linked_duplicate: "Linked duplicate",
+  rejected_final: "Final rejection",
+  cancelled_internal: "Cancelled internally",
+  exception_closed: "Exception closed",
 };
 
 export function processingLabel(reason: string | undefined, stage: ProcessingStage, job?: PostApprovalJobStatus | null) {
