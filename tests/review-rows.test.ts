@@ -20,11 +20,19 @@ test("a posted general review opens a single document row with case-level action
   const html = renderCase();
   assert.match(html, /Document review/);
   assert.match(html, /aria-expanded="true"/);
-  assert.match(html, /Compare the posted invoice/);
-  assert.match(html, /Value matches · close review/);
-  assert.match(html, /Report a difference/);
+  assert.match(html, /Extraction confidence was too low for automatic approval/);
+  assert.match(html, /No specific field was flagged/);
+  assert.match(html, /Record a matching value/);
+  assert.match(html, /I found a difference/);
+  assert.doesNotMatch(html, /<select|<textarea|Value matches · close review/);
   assert.doesNotMatch(html, /confidence_below_auto_approval|Correct value|Also approve/);
-  assert.doesNotMatch(renderCase({ canDecide: false }), /Value matches · close review|Report a difference/);
+  assert.doesNotMatch(renderCase({ canDecide: false }), /Record a matching value|I found a difference/);
+});
+
+test("a general warning with another reason does not claim low confidence", () => {
+  const html = renderCase({ warnings: ["validator_warning"] });
+  assert.match(html, /flagged the document for a manual check/);
+  assert.doesNotMatch(html, /confidence was too low/);
 });
 
 test("two observed fields start collapsed and show English names", () => {
@@ -32,7 +40,7 @@ test("two observed fields start collapsed and show English names", () => {
   assert.equal(html.match(/aria-expanded="false"/g)?.length, 2);
   assert.match(html, /Invoice total/);
   assert.match(html, /Currency/);
-  assert.doesNotMatch(html, /Document review/);
+  assert.doesNotMatch(html, /Document review|<select/);
 });
 
 test("accounting and correction referrals keep their own decisions", () => {
@@ -56,4 +64,19 @@ test("the single outstanding supplier field opens even with another completed fi
   assert.match(html, /aria-expanded="true"[^>]*>[\s\S]*?VAT breakdown/);
   assert.match(html, /Confirm value/);
   assert.match(html, /Correct value/);
+});
+
+test("confidence reviews group extracted values in header and printed line order", () => {
+  const criticalFields = [
+    { path: "/comprobante/comp_nro", position: 0, line: null, value: "00000007", score: 0.949 },
+    { path: "/items/0/descripcion", position: 1, line: "3", value: "Synthetic label", score: 0.85 },
+    { path: "/items/0/precio_unitario", position: 1, line: "3", value: "123.4521", score: 0.9 },
+  ];
+  const html = renderCase({ criticalFields });
+  assert.match(html, /3<\/span> fields to verify/);
+  assert.equal(html.match(/aria-expanded="false"/g)?.length, 2);
+  for (const text of ["Invoice header", "Line 3", "00000007", "94.9%", "Synthetic label", "123,4521", "2 pending", "Record review outcome"])
+    assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /Document review|Other field|<select/);
+  assert.doesNotMatch(renderCase({ criticalFields, canDecide: false }), /Record review outcome/);
 });

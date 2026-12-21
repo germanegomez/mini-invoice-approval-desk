@@ -107,7 +107,16 @@ export interface SupplierFieldPoint {
   absent_allowed: boolean | null;
 }
 
+export interface CriticalConfidenceField {
+  path: string;
+  position: number;
+  line: string | null;
+  value: string;
+  score: number;
+}
+
 export interface ExtractionReview {
+  criticalFields?: CriticalConfidenceField[] | null;
   caseId: string;
   revision: number;
   warnings: unknown[];
