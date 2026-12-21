@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Search, X } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -16,7 +16,9 @@ interface FilterBarProps {
   selectedVendor: string;
   onVendorChange: (vendor: string) => void;
   vendors?: string[];
-  totalResults?: number;
+  expanded: boolean;
+  activeCount: number;
+  onToggle: () => void;
 }
 
 export function FilterBar({
@@ -25,7 +27,9 @@ export function FilterBar({
   selectedVendor,
   onVendorChange,
   vendors,
-  totalResults,
+  expanded,
+  activeCount,
+  onToggle,
 }: FilterBarProps) {
   const hasActiveFilters = search.length > 0 || (selectedVendor && selectedVendor !== "ALL");
 
@@ -35,7 +39,7 @@ export function FilterBar({
   };
 
   return (
-    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2 sm:p-3 transition-colors w-full max-w-full">
+    <div className="grid items-center gap-2.5 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,23%)_auto] sm:px-4">
       {/* Search Input */}
       <div className="relative flex-1 min-w-0">
         <div className="absolute inset-y-0 left-0 pl-2.5 sm:pl-3 flex items-center pointer-events-none">
@@ -47,8 +51,8 @@ export function FilterBar({
           aria-label="Search invoices by number or vendor"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search invoice # or vendor..."
-          className="block w-full pl-8 sm:pl-9 pr-7 sm:pr-8 py-1.5 sm:py-2 text-xs sm:text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-md text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 font-mono transition-colors"
+          placeholder="Search invoice number or vendor"
+          className="block h-9 w-full rounded-md border border-zinc-300 bg-white pl-9 pr-8 text-sm placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:border-zinc-800 dark:bg-zinc-950 dark:placeholder:text-zinc-400"
         />
         {search && (
           <button
@@ -63,13 +67,13 @@ export function FilterBar({
 
       {/* Shadcn Vendor Select Dropdown */}
       <div className="flex items-center gap-2">
-        <div className="flex-1 sm:w-60 min-w-0">
+        <div className="flex-1 min-w-0">
           <Select value={selectedVendor} onValueChange={onVendorChange}>
-            <SelectTrigger aria-label="Filter by vendor" className="w-full h-8 sm:h-9 text-xs sm:text-sm">
-              <SelectValue>{selectedVendor === "ALL" ? `All Vendors (${vendors?.length ?? "—"})` : selectedVendor.slice(7)}</SelectValue>
+            <SelectTrigger aria-label="Filter by vendor" className="font-sans text-sm">
+              <SelectValue>{selectedVendor === "ALL" ? `All vendors (${vendors?.length ?? "—"})` : selectedVendor.slice(7)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Vendors ({vendors?.length ?? "—"})</SelectItem>
+              <SelectItem value="ALL">All vendors ({vendors?.length ?? "—"})</SelectItem>
               {vendors?.map((v) => (
                 <SelectItem key={v} value={"vendor:" + v}>
                   {v}
@@ -84,19 +88,20 @@ export function FilterBar({
           <button
             onClick={clearFilters}
             className="px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-mono text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 rounded-md border border-zinc-300 dark:border-zinc-700 transition-colors whitespace-nowrap"
-            title="Reset filters"
+            title="Clear search and vendor"
           >
             Clear
           </button>
         )}
       </div>
 
-      {/* Counter */}
-      <div className="hidden lg:flex items-center text-xs font-mono text-zinc-500 dark:text-zinc-400 pl-2 shrink-0">
-        <span>
-          Showing <strong className="text-zinc-900 dark:text-zinc-200 font-bold">{totalResults ?? "—"}</strong> invoices
-        </span>
-      </div>
+      <button type="button" aria-expanded={expanded} aria-controls="advanced-filters" onClick={onToggle}
+        className={`inline-flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium focus-visible:outline-amber-500 ${expanded || activeCount
+          ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-400"
+          : "border-zinc-300 bg-white hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800"}`}>
+        <SlidersHorizontal size={15} /> Advanced filters{activeCount > 0 && ` (${activeCount})`}
+        <ChevronDown size={14} className={expanded ? "rotate-180" : ""} />
+      </button>
     </div>
   );
 }

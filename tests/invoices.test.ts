@@ -25,6 +25,7 @@ import {
   type InvoiceControllerDependencies,
 } from "../src/lib/invoices/controller";
 import { parseInvoiceFilters } from "../src/lib/invoices/validation";
+import { processingLabel } from "../src/lib/invoices/work-reasons";
 import type { InvoiceDetail, InvoiceStats, InvoiceSummary } from "../src/types/invoice";
 
 const headerRow = {
@@ -58,6 +59,26 @@ const headerRow = {
 };
 
 const summary = mapInvoiceSummary(headerRow);
+
+test("Processing uses automatic placement and reports the current job state independently of the legacy processing category", async () => {
+  const counts = { verification: 0, approval: 0, classification: 0, automatic: 1, history: 0 };
+  const {query, calls} = queuedQuery([[{...headerRow, category:"APPROVED", reason:"post_approval", job_status:"pending", counts}]]);
+  const filters = parseInvoiceFilters(new URLSearchParams({tab:"automatic",search:"00406-00000409",currency:"ARS"}));
+  const page = await listInvoices(query, invoiceIdsReadScope([41]), filters, "7");
+  assert.equal(page.counts?.automatic, 1);
+  assert.equal(page.data[0].processingLabel, "Queued");
+  assert.match(calls[0].text,/portal\.supplier_worklist_v1/);
+  assert.equal(calls[0].parameters[9],"automatic");
+  assert.equal(calls[0].parameters[5],"00406-00000409");
+  assert.equal(calls[0].parameters[2],"ARS");
+  assert.equal(processingLabel("post_approval","approved","claimed"),"In progress");
+  assert.equal(processingLabel("post_approval","approved","running"),"In progress");
+  assert.equal(processingLabel("retry","retry_wait","retryable"),"Retry scheduled");
+  assert.equal(processingLabel("review_extraction","requires_human_review"),undefined);
+  const legacy = queuedQuery([[]]);
+  await listInvoices(legacy.query, allInvoiceReadScope(), {tab:"processing",limit:10});
+  assert.doesNotMatch(legacy.calls[0].text,/portal\.supplier_worklist_v1/);
+});
 const detail: InvoiceDetail = {
   hasOriginal: false,
   ...summary, allowedActions: [], history: [], items: [], task: null, humanOutcome: null, continuation: null,
@@ -220,9 +241,10 @@ test("history is detail-only, scoped to the invoice, and exposes only business f
   const loaded = await getInvoiceDetail(query, invoiceIdsReadScope([41, 55]), 41, "7");
   assert.deepEqual(calls.at(-1)?.parameters, [41, [41, 55]]);
   assert.deepEqual(loaded?.history, [{
-    title: "Dirección · Rechazo definitivo", occurredAt: "2026-11-02T10:00:00.000Z",
-    actor: "Synthetic reviewer", reason: "Synthetic note", revision: 2, fromStatus: "Tomada",
-    toStatus: "Completada", invalidated: false,
+    stage: { group: 0, area: "Management", summary: "Invoice rejected", action: "Invoice rejected", tone: "attention" },
+    title: "Management · Invoice rejected", occurredAt: "2026-11-02T10:00:00.000Z",
+    actor: "Synthetic reviewer", reason: "Synthetic note", revision: 2, fromStatus: "Claimed",
+    toStatus: "Completed", invalidated: false,
   }]);
   assert.equal("history" in summary, false);
   const miss = queuedQuery([[]]);
@@ -238,7 +260,7 @@ test("a supplier replacement event exposes its details only when both invoices a
   for (const ids of [[41], [41, 129099]]) {
     const { query } = queuedQuery([[headerRow], [], [], [], [], [], [event]]);
     const invoice = await getInvoiceDetail(query, invoiceIdsReadScope(ids), 41, "7");
-    assert.equal(invoice?.history[0].title, "Comprobante corregido vinculado");
+    assert.equal(invoice?.history[0].title, "Corrected invoice linked");
     assert.equal(invoice.history[0].reason, ids.length === 1 ? null : event.reason);
     assert.equal(JSON.stringify(invoice.history).includes("129099"), ids.length === 2);
   }
@@ -247,13 +269,55 @@ test("a supplier replacement event exposes its details only when both invoices a
 test("timeline has an explicit empty state and omits absent actor, reason and transitions", () => {
   const render = (events: InvoiceDetail["history"]) =>
     renderToStaticMarkup(createElement(InvoiceHistoryTimeline, {events, currentRevision: 3}));
-  assert.match(render([]), /Sin eventos de auditoría visibles/);
+  assert.match(render([]), /No visible audit events/);
   const entry = render([{
-    title: "Nueva revisión del comprobante", occurredAt: "2026-11-02T10:00:00.000Z",
+    title: "New invoice revision", occurredAt: "2026-11-02T10:00:00.000Z",
     actor: null, reason: null, revision: 3, fromStatus: null, toStatus: null, invalidated: false,
   }]);
-  assert.match(entry, /Nueva revisión del comprobante/);
-  assert.doesNotMatch(entry, /Actor:|“|Sin eventos|Invalidada por/);
+  assert.match(entry, /New invoice revision/);
+  assert.doesNotMatch(entry, /Actor:|“|No visible audit events|Invalidated by/);
+});
+
+test("history groups by task instance, labels the actual sector and preserves the chronology of a return visit", async () => {
+  const decision = { source: 1, stage: "sector_approval", queue_role: "maintenance", revision: "3",
+    actor: "B", from_status: "claimed", to_status: "completed", invalidated: false, reason: null };
+  const rows = [
+    { ...decision, instance: "9", action: "approve_stage", occurred_at: "2026-11-03T13:10:06Z" },
+    { ...decision, instance: "9", action: "claim_task", actor: "A", occurred_at: "2026-11-03T02:55:12Z" },
+    { ...decision, instance: "8", action: "approve_stage", invalidated: true, occurred_at: "2026-11-02T15:12:00Z" },
+  ];
+  const {query} = queuedQuery([[headerRow], [], [], [], [], [], rows]);
+  const invoice = await getInvoiceDetail(query, invoiceIdsReadScope([41]), 41, "7");
+  assert.ok(invoice);
+  const html = renderToStaticMarkup(createElement(InvoiceHistoryTimeline, {events:invoice.history, currentRevision:3}));
+  assert.equal(html.match(/<details\b/g)?.length, 2);
+  assert.equal(html.match(/>Maintenance<\/span>/g)?.length, 2);
+  assert.match(html, /Invalidated by a later correction/);
+  const firstLog = html.slice(html.indexOf("</summary>"), html.indexOf("</details>"));
+  assert.ok(firstLog.includes("2 Nov 2026") && firstLog.includes("23:55:12"));
+  assert.ok(firstLog.indexOf("Task claimed") < firstLog.indexOf("Stage approved"));
+  assert.ok(firstLog.includes(">A<") && firstLog.includes(">B<"));
+});
+
+test("only the closed review groups its field decisions and preserves each actor and timestamp", async () => {
+  const latest = { action: "extraction.field.match", occurred_at: "2026-11-02T11:00:00Z",
+    actor: "Reviewer B", case_key: "case-3", field_label: "Desglose de IVA", revision: "3", reason: '[{"iva_21":"525.00"},null]' };
+  const earlier = { ...latest, actor: "Reviewer A", field_label: "Precio unitario · renglón 1",
+    occurred_at: "2026-11-02T10:00:00Z", reason: '["1250.00",null]' };
+  for (const status of ["pending", "approved"]) {
+    const header = { ...headerRow, extraction_review: { caseId: "case-3", revision: 3, status } };
+    const {query} = queuedQuery([[header], [], [], [], [], [], [latest, earlier, {...earlier, revision:"2"}, {...earlier, case_key:"other"}]]);
+    const invoice = await getInvoiceDetail(query, invoiceIdsReadScope([41]), 41, "7");
+    assert.ok(invoice);
+    assert.equal(invoice.history.length, status === "pending" ? 4 : 3);
+    if (status === "approved") {
+      assert.equal(invoice.history[0].title, "Verification completed · Unit price (line 1) and VAT breakdown confirmed");
+      assert.deepEqual(invoice.history[0].decisions?.map(d => [d.actor, d.occurredAt, d.reason]), [
+        ["Reviewer B", "2026-11-02T11:00:00.000Z", "21% VAT · 525.00"],
+        ["Reviewer A", "2026-11-02T10:00:00.000Z", "1250.00"],
+      ]);
+    } else assert.equal(invoice.history[0].decisions, undefined);
+  }
 });
 
 test("stats apply the same scope and keep currencies and invalid values separate", async () => {

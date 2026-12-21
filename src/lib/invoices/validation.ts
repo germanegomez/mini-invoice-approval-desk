@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   PREPARATION_STATUSES,
   PROCESSING_STAGES,
-  INVOICE_TABS,
+  INVOICE_TABS, SUPPLIER_TABS,
   type InvoiceFilters,
 } from "@/types/invoice";
 import { decodeInvoiceCursor } from "./cursor";
@@ -16,7 +16,8 @@ const optionalTrimmed = (max: number) =>
   z.string().trim().max(max).optional().transform((value) => value || undefined);
 
 const filterSchema = z.object({
-  tab: z.enum(INVOICE_TABS).optional(),
+  tab: z.enum([...INVOICE_TABS, ...SUPPLIER_TABS]).optional(),
+  reason: optionalTrimmed(64),
   vendor: z.string().min(1).optional(),
   processingStage: z.enum(PROCESSING_STAGES).optional(),
   preparationStatus: z.enum(PREPARATION_STATUSES).optional(),

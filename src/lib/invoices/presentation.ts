@@ -1,6 +1,6 @@
-import type { DisplayCategory, TabType } from "@/types/invoice";
+import type { DisplayCategory, LegacyTab } from "@/types/invoice";
 
-export const tabCategories: Record<TabType, DisplayCategory[]> = {
+export const tabCategories: Record<LegacyTab, DisplayCategory[]> = {
   processing: ["PROCESSING"],
   needs_review: ["NEEDS_REVIEW"],
   approved_rejected: ["APPROVED", "REJECTED"],

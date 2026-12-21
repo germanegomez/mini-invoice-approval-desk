@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { workReasons } from "@/lib/invoices/work-reasons";
 import { ExtractionReviewPanel } from "./ExtractionReviewPanel";
+import { SupplierFieldReview } from "./SupplierFieldReview";
 import { OriginalPreview } from "./OriginalPreview";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ClassificationEditor, type DraftHandle } from "./ClassificationEditor";
@@ -14,6 +16,12 @@ import { InvoiceHistoryTimeline } from "./InvoiceHistoryTimeline";
 import { InvoiceTotal } from "./InvoiceTotal";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { ExternalLink, Eye, FileText, X } from "lucide-react";
+
+function subscribeDesktop(callback: () => void) {
+  const media = window.matchMedia("(min-width: 768px)");
+  media.addEventListener("change",callback);
+  return () => media.removeEventListener("change",callback);
+}
 
 function withoutTestPrefix(value: string | null) {
   return value?.replace(/^SYNTHETIC · /, "") ?? null;
@@ -33,8 +41,17 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
   const [previewFor, setPreviewFor] = useState<string | null>(null);
   const originalUrl = source?.hasOriginal ? `/api/invoices/${source.universalRawId}/original` : null;
   const revisionKey = open && originalUrl ? originalUrl + "#" + source?.extractionRevision : null;
-  const preview = Boolean(revisionKey && previewFor === revisionKey);
+  const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  const desktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia("(min-width: 768px)").matches, () => false);
+  const review = source?.extractionReview;
+  const closedReview = review?.status === "approved" || review?.status === "corrected";
+  const pendingApproval = ["send_to_sector", "sector_approval", "direction_approval"].includes(source?.workReason ?? "");
+  const fields = review?.current && !review.posted && !review.referral && review.status === "pending" &&
+    review.points?.some(p => p.field_key !== "document") ? review.points : null;
+  const preview = Boolean(revisionKey && (previewFor === revisionKey || (desktop && fields && hiddenFor !== revisionKey)));
   function closePreview() {
+    setHiddenFor(revisionKey);
     setPreviewFor(null);
     const field = lastField.current;
     requestAnimationFrame(() => (field?.isConnected ? field : toggle.current)?.focus({ preventScroll: true }));
@@ -53,7 +70,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
     if (editor.current?.dirty) setNextAction(() => action);
     else action();
   }
-  const onClose = () => guard(() => { setPreviewFor(null); onOpenChange(false); });
+  const onClose = () => guard(() => { setPreviewFor(null); setHiddenFor(null); setNotice(null); onOpenChange(false); });
   const accounting = invoice?.task?.stage === "accounting_classification";
   const canEdit = accounting && invoice.allowedActions.some(action => action === "classification.save" || action === "classification.complete");
   const taskPanel = invoice && <TaskActionPanel key={invoice.task?.id ?? "none"} invoice={invoice} guard={guard} onChanged={onChanged} />;
@@ -81,7 +98,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
                   <SheetTitle className="text-sm sm:text-lg font-bold font-mono tracking-tight text-zinc-900 dark:text-white truncate">
                     {[invoice?.pointOfSale, invoice?.documentNumber].filter(Boolean).join("-") || "Invoice details"}
                   </SheetTitle>
-                  {invoice && <StatusBadge status={invoice.category} size="sm" />}
+                  {invoice && <StatusBadge status={invoice.processingLabel ?? (pendingApproval ? "PENDING_APPROVAL" : invoice.workReason === "await_document" ? "AWAITING_DOCUMENT" : invoice.category)} size="sm" />}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   <span className="min-w-0 break-words font-medium text-zinc-700 dark:text-zinc-300">{invoice?.issuerName ?? "—"}</span>
@@ -101,18 +118,27 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
           {invoice && <div className={`${preview ? "hidden md:flex" : "flex"} shrink-0 items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 px-3.5 pb-3 sm:pl-[76px] dark:bg-zinc-900 text-xs font-semibold`}>
             {originalUrl ? <>
               <button ref={toggle} aria-expanded={preview} onClick={() => preview ? closePreview() : setPreviewFor(revisionKey)}
-                className="inline-flex items-center gap-2 rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-amber-900"><Eye size={16}/>{preview ? "Ocultar vista previa" : "Ver original"}</button>
-              <a href={originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-zinc-300 dark:border-zinc-700 px-3 py-2"><ExternalLink size={15}/>Abrir original</a>
-            </> : <span role="status">Original no disponible</span>}
+                className="inline-flex items-center gap-2 rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-amber-900"><Eye size={16}/>{preview ? "Hide preview" : "Preview original"}</button>
+              <a href={originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-zinc-300 dark:border-zinc-700 px-3 py-2"><ExternalLink size={15}/>Open original</a>
+            </> : <span role="status">Original unavailable</span>}
           </div>}
           <div className="flex min-h-0 flex-1">
           {preview && originalUrl && <OriginalPreview key={revisionKey} url={originalUrl} close={closePreview}/>}
 
           {!invoice && <p role="status" className="p-4 text-sm text-zinc-500">{isLoading ? "Loading invoice details..." : "Unable to load invoice details."}</p>}
           {invoice && <div key="detail" onFocusCapture={event => {
-            if (event.target.matches("input, select, textarea, [role=combobox]")) lastField.current = event.target;
+            if (event.target.matches("input, select, textarea, button, [role=combobox]")) lastField.current = event.target;
           }} className={`${preview ? "hidden md:block" : ""} min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-3.5 sm:py-6 space-y-4 sm:space-y-6`}>
             {invoice.processingStage === "linked_duplicate" && <DuplicateBadge />}
+            {notice?.id===invoice.universalRawId && <p role="status" className="rounded-lg border p-3 text-sm font-semibold">{notice.message}</p>}
+            {fields && review && <SupplierFieldReview key={fields[0].case_instance+"-"+review.revision}
+              invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged}
+              onPlacement={(location, reason) => {
+                const tab = location.charAt(0).toUpperCase()+location.slice(1);
+                const message = location==="automatic" ? "Processing · Automatic revalidation" : tab+" · "+(workReasons[reason] ?? reason);
+                setNotice({id:invoice.universalRawId,message});
+              }}
+              openOriginal={() => setPreviewFor(revisionKey)} />}
             {/* Vendor & General Metadata Grid */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs">
               <div>
@@ -127,20 +153,20 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
               </div>
 
               <div className="border-t border-zinc-200 dark:border-zinc-800/80 pt-2 sm:pt-3">
-                <span className="text-[10px] sm:text-[11px] font-mono uppercase text-zinc-500">Fecha de emisión</span>
+                <span className="text-[10px] sm:text-[11px] font-mono uppercase text-zinc-500">Issue date</span>
                 <p className="text-xs font-mono text-zinc-800 dark:text-zinc-300 mt-0.5">{formatDate(invoice.issueDate)}</p>
               </div>
 
               <div className="border-t border-zinc-200 dark:border-zinc-800/80 pt-2 sm:pt-3">
-                <span className="text-[10px] sm:text-[11px] font-mono uppercase text-zinc-500">Vencimiento</span>
+                <span className="text-[10px] sm:text-[11px] font-mono uppercase text-zinc-500">Due date</span>
                 <p className="text-xs font-mono text-zinc-800 dark:text-zinc-300 mt-0.5">{formatDate(invoice.dueDate)}</p>
               </div>
             </div>
 
-            {invoice.issuerTradeName && <p className="text-xs">Nombre comercial · {invoice.issuerTradeName}</p>}
-            {invoice.issuerActivityStart && <p className="text-xs">Inicio de actividades del emisor · {formatDate(invoice.issuerActivityStart)}</p>}
+            {invoice.issuerTradeName && <p className="text-xs">Trade name · {invoice.issuerTradeName}</p>}
+            {invoice.issuerActivityStart && <p className="text-xs">Business start date del emisor · {formatDate(invoice.issuerActivityStart)}</p>}
 
-            {invoice.extractionReview && <ExtractionReviewPanel key={`${invoice.universalRawId}-${invoice.extractionReview.revision}`}
+            {!fields && !closedReview && invoice.extractionReview && <ExtractionReviewPanel key={`${invoice.universalRawId}-${invoice.extractionReview.revision}`}
               invoice={invoice} review={invoice.extractionReview} guard={guard} onChanged={onChanged} />}
             {accounting && taskPanel}
             {canEdit ? <ClassificationEditor key={[invoice.universalRawId, invoice.extractionRevision, invoice.task?.id].join("-")}
@@ -165,7 +191,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
                           <tr key={item.lineNumber} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
                             <td className="py-2 pl-3 pr-2 text-zinc-800 dark:text-zinc-200 font-sans text-[11px] sm:text-xs">
                               {item.description ?? "—"}
-                              <small className="block text-zinc-500">{["Línea " + item.lineNumber, item.code].filter(Boolean).join(" · ")}</small>
+                              <small className="block text-zinc-500">{["Line " + item.lineNumber, item.code].filter(Boolean).join(" · ")}</small>
                               <small className="block text-zinc-500">{[item.costCenter,item.subCostCenter,item.accountingAccount].filter(Boolean).join(" · ")}</small>
                             </td>
                             <td className="px-2 py-2 text-right text-zinc-600 dark:text-zinc-400 tabular-nums">
@@ -191,20 +217,26 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
               </div>
             </div>}
             {!accounting && taskPanel}
-            <InvoiceHistoryTimeline events={invoice.history} currentRevision={invoice.extractionRevision} />
+            <InvoiceHistoryTimeline key={invoice.universalRawId} events={invoice.history} currentRevision={invoice.extractionRevision}
+              invoiceNumber={[invoice.pointOfSale, invoice.documentNumber].filter(Boolean).join("-")} />
             <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 text-xs font-mono">
-              <summary className="cursor-pointer">Detalle técnico</summary>
+              <summary className="cursor-pointer">Technical details</summary>
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-words">
-                <dt>ID / revisión</dt><dd>{invoice.universalRawId} / {invoice.extractionRevision}</dd>
-                <dt>Archivo</dt><dd>{invoice.fileName}</dd>
-                <dt>Comprobante</dt><dd>{[invoice.documentType, invoice.invoiceLetter].filter(Boolean).join(" ") || "—"}</dd>
-                <dt>Receptor</dt><dd>{[invoice.receiverName, invoice.receiverTaxId].filter(Boolean).join(" · ") || "—"}</dd>
-                <dt>Procesamiento</dt><dd>{invoice.processingStage}</dd>
-                <dt>Preparación</dt><dd>{invoice.preparationStatus}</dd>
-                {invoice.humanOutcome && <><dt>Código de cierre</dt><dd>{invoice.humanOutcome.outcome}</dd></>}
-                <dt>Clasificación completa</dt><dd>{invoice.classificationComplete ? "Sí" : "No"}</dd>
-                <dt>Actualizado</dt><dd>{formatDateTime(invoice.updatedAt)}</dd>
+                <dt>ID / revision</dt><dd>{invoice.universalRawId} / {invoice.extractionRevision}</dd>
+                <dt>File</dt><dd>{invoice.fileName}</dd>
+                <dt>Document</dt><dd>{[invoice.documentType, invoice.invoiceLetter].filter(Boolean).join(" ") || "—"}</dd>
+                <dt>Recipient</dt><dd>{[invoice.receiverName, invoice.receiverTaxId].filter(Boolean).join(" · ") || "—"}</dd>
+                <dt>Processing</dt><dd>{invoice.processingStage}</dd>
+                <dt>Preparation</dt><dd>{invoice.preparationStatus}</dd>
+                {invoice.humanOutcome && <><dt>Closure code</dt><dd>{invoice.humanOutcome.outcome}</dd></>}
+                <dt>Classification complete</dt><dd>{invoice.classificationComplete ? "Yes" : "No"}</dd>
+                <dt>Updated</dt><dd>{formatDateTime(invoice.updatedAt)}</dd>
               </dl>
+              {closedReview && review && <div className="mt-3 space-y-1 border-t border-zinc-200 pt-3 [overflow-wrap:anywhere] dark:border-zinc-800">
+                <h4 className="font-semibold">Extraction diagnostics · Revision {review.revision}</h4>
+                {review.warnings.map((warning, i) => <p key={i}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</p>)}
+                {review.observedFields.map(field => <p key={field}><code>{field}</code></p>)}
+              </div>}
             </details>
           </div>}
           </div>

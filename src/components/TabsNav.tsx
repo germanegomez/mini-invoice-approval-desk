@@ -1,37 +1,19 @@
 import React from "react";
-import type { TabType, DisplayCategory } from "@/types/invoice";
-import { Clock, AlertTriangle, CheckSquare } from "lucide-react";
+import { SUPPLIER_TABS, type TabType } from "@/types/invoice";
+import { History, AlertTriangle, CheckSquare, Layers, Activity } from "lucide-react";
 
 interface TabsNavProps {
   currentTab: TabType;
   onTabChange: (tab: TabType) => void;
-  counts?: Record<DisplayCategory, number>;
+  counts?: Record<TabType, number>;
 }
 
 export function TabsNav({ currentTab, onTabChange, counts }: TabsNavProps) {
-  const tabs = [
-    {
-      id: "processing" as TabType,
-      label: "Processing",
-      count: counts?.PROCESSING,
-      icon: Clock,
-      hasAlert: false,
-    },
-    {
-      id: "needs_review" as TabType,
-      label: "Needs Review",
-      count: counts?.NEEDS_REVIEW,
-      icon: AlertTriangle,
-      hasAlert: (counts?.NEEDS_REVIEW ?? 0) > 0,
-    },
-    {
-      id: "approved_rejected" as TabType,
-      label: "Approved & Rejected",
-      count: counts ? counts.APPROVED + counts.REJECTED : undefined,
-      icon: CheckSquare,
-      hasAlert: false,
-    },
-  ];
+  const icons = { verification: AlertTriangle, approval: CheckSquare, classification: Layers, automatic: Activity, history: History };
+  const tabs = SUPPLIER_TABS.map(id => ({
+    id, label: id === "automatic" ? "Processing" : id[0].toUpperCase() + id.slice(1), icon: icons[id],
+    count: counts?.[id], hasAlert: id === "verification" && Boolean(counts?.verification),
+  }));
 
   return (
     <div className="border-b border-zinc-200 dark:border-zinc-800 w-full overflow-hidden">

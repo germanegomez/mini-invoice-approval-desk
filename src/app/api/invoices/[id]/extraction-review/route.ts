@@ -6,6 +6,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return handleExtractionDecision(request, (await params).id, {
     authenticate: requireAuthenticatedUser,
     async decide(actor, invoice, input) {
+      if (input.decision.startsWith("field_")) {
+        let value = input.value;
+        if (value && input.field !== "/subtotales_iva") value = JSON.stringify(value);
+        else if (value) {
+          try { JSON.parse(value); } catch { return { ok: false, status: 422, result: "invalid_vat" }; }
+        }
+        const [row] = await client`SELECT portal.answer_supplier_field(
+          ${actor}::bigint, ${invoice}::integer, ${input.caseId}::text, ${input.expectedRevision}::integer,
+          ${input.decision_id}::uuid, ${input.field}::text, ${input.decision.slice(6)}::text,
+          ${value ?? null}::text::jsonb) AS result`;
+        return row.result;
+      }
       if (input.decision !== "match" && input.decision !== "difference") {
         const [row] = await client`SELECT portal.act_on_extraction_referral(
           ${actor}::bigint, ${invoice}::integer, ${input.caseId}::text, ${input.expectedRevision}::integer,

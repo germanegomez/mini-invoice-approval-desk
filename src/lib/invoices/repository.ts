@@ -1,7 +1,8 @@
 import { availableActions, type PermissionRow } from "@/lib/tasks/available-actions";
 import { categorySql, tabCategories } from "./presentation";
 import { readInvoiceHistory } from "./history";
-import { DISPLAY_CATEGORIES } from "@/types/invoice";
+import { processingLabel } from "./work-reasons";
+import { DISPLAY_CATEGORIES, SUPPLIER_TABS, type LegacyTab, type TabType, type ReviewPoint } from "@/types/invoice";
 import type { InvoiceReadScope } from "./scope";
 import { decodeInvoiceCursor, encodeInvoiceCursor } from "./cursor";
 import type {
@@ -31,6 +32,7 @@ export interface QueryExecutor {
 interface HeaderRow extends Record<string, unknown> {
   fecha_inicio_actividades?: string | null;
   extraction_review?: InvoiceDetail["extractionReview"];
+  work_reason?: string;
   cursor_updated_at: string;
   category: DisplayCategory;
   item_count: number | string;
@@ -230,8 +232,8 @@ function scopedWhere(
   addScope(parts, scope, alias);
   if (!filters) return parts;
 
-  if (filters.tab) {
-    parts.clauses.push(`(${categorySql}) = ANY(${pushParameter(parts, tabCategories[filters.tab])}::text[])`);
+  if (filters.tab && filters.tab in tabCategories) {
+    parts.clauses.push(`(${categorySql}) = ANY(${pushParameter(parts, tabCategories[filters.tab as LegacyTab])}::text[])`);
   }
   if (filters.vendor) {
     parts.clauses.push(`${alias}.razon_social_emisor = ${pushParameter(parts, filters.vendor)}`);
@@ -277,6 +279,7 @@ function scopedWhere(
 }
 
 export interface InvoicePage {
+  counts?: Record<TabType, number>;
   data: InvoiceSummary[];
   nextCursor: string | null;
 }
@@ -285,7 +288,12 @@ export async function listInvoices(
   query: QueryExecutor,
   scope: InvoiceReadScope,
   filters: InvoiceFilters,
+  actor?: string,
 ): Promise<InvoicePage> {
+  if (filters.tab && SUPPLIER_TABS.includes(filters.tab as TabType)) {
+    if (!actor) throw new Error("Supplier worklist requires an actor");
+    return supplierPage(query, actor, filters);
+  }
   const parts = scopedWhere(scope, filters);
   const limit = pushParameter(parts, filters.limit + 1);
   const rows = await query<HeaderRow>(`
@@ -317,6 +325,51 @@ export async function listInvoices(
   };
 }
 
+async function supplierPage(query: QueryExecutor, actor: string, filters: InvoiceFilters): Promise<InvoicePage> {
+  const cursor = filters.cursor ? decodeInvoiceCursor(filters.cursor) : null;
+  const parameters = [actor, filters.vendor, filters.currency, filters.issueDateFrom, filters.issueDateTo,
+    filters.search, filters.processingStage, filters.preparationStatus, filters.reason, filters.tab,
+    cursor?.updatedAt, cursor?.universalRawId, filters.limit + 1].map(value => value ?? null);
+  // Counts and page rows use the same authorized, filtered snapshot.
+  const rows = await query<HeaderRow & { counts: Record<TabType, number>; reason: string; points: ReviewPoint[]; job_status: PostApprovalJob["status"] | null }>(`
+    WITH work AS MATERIALIZED (
+      SELECT * FROM portal.supplier_worklist_v1($1,$2,$3,$4,$5,$6,$7,$8)
+      WHERE ($9::text IS NULL OR reason=$9)
+    ), counts AS (
+      SELECT jsonb_build_object(${SUPPLIER_TABS.map(tab =>
+        `'${tab}', count(*) FILTER (WHERE location='${tab}')`).join(", ")}) AS counts FROM work
+    ), page_keys AS MATERIALIZED (
+      SELECT w.*, i.updated_at FROM work w JOIN portal.invoices_v1 i USING (universal_raw_id, extraction_revision)
+      WHERE w.location=$10 AND ($11::timestamptz IS NULL OR (i.updated_at, i.universal_raw_id)
+        < ($11::timestamptz AT TIME ZONE 'UTC', $12::integer))
+      ORDER BY i.updated_at DESC, i.universal_raw_id DESC LIMIT $13
+    )
+    SELECT counts.counts, page.* FROM counts LEFT JOIN LATERAL (
+      SELECT ${HEADER_COLUMNS}, k.reason,
+        CASE WHEN k.reason='post_approval' THEN (
+          SELECT j.status FROM portal.post_approval_jobs_v1 j
+          WHERE j.universal_raw_id=k.universal_raw_id AND j.extraction_revision=k.extraction_revision
+          ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+        ) END AS job_status,
+        CASE WHEN k.reason='review_extraction' THEN (
+          SELECT jsonb_agg(jsonb_build_object('key',field_key,'label',label) ORDER BY field_key)
+          FROM portal.supplier_review_points_v1($1,i.universal_raw_id,i.extraction_revision)
+        ) END AS points
+      FROM page_keys k JOIN portal.invoices_v1 i USING (universal_raw_id, extraction_revision)
+    ) page ON true ORDER BY page.updated_at DESC, page.universal_raw_id DESC
+  `, parameters);
+  const visible = rows.filter(row => row.universal_raw_id != null);
+  const last = visible.length > filters.limit ? visible[filters.limit - 1] : null;
+  return {
+    counts: rows[0].counts,
+    data: visible.slice(0, filters.limit).map(row => ({
+      ...mapInvoiceSummary(row), workReason: row.reason, reviewPoints: row.points ?? [],
+      processingLabel: processingLabel(row.reason, row.processing_stage, row.job_status),
+    })),
+    nextCursor: last ? encodeInvoiceCursor({ updatedAt: last.cursor_updated_at, universalRawId: last.universal_raw_id }) : null,
+  };
+}
+
 export async function getInvoiceDetail(
   query: QueryExecutor,
   scope: InvoiceReadScope,
@@ -328,8 +381,13 @@ export async function getInvoiceDetail(
   const actorParameter = pushParameter(headerParts, actor);
   const headers = await query<HeaderRow>(`
     SELECT ${HEADER_COLUMNS}, i.fecha_inicio_actividades, portal.invoice_original_link(${actorParameter}::bigint, i.universal_raw_id) IS NOT NULL AS has_original,
+      (SELECT w.reason FROM portal.supplier_worklist_v1(${actorParameter}::bigint, vendor => i.razon_social_emisor, search_text => i.comp_nro) w
+        WHERE w.universal_raw_id = i.universal_raw_id AND w.extraction_revision = i.extraction_revision) AS work_reason,
       portal.extraction_review(${actorParameter}::bigint, i.universal_raw_id)
-        || COALESCE(portal.extraction_referral_details(${actorParameter}::bigint, i.universal_raw_id), '{}'::jsonb) AS extraction_review
+        || COALESCE(portal.extraction_referral_details(${actorParameter}::bigint, i.universal_raw_id), '{}'::jsonb) || jsonb_build_object('points', (
+          SELECT jsonb_agg(to_jsonb(p) ORDER BY p.field_key)
+          FROM portal.supplier_field_details(${actorParameter}::bigint,i.universal_raw_id,i.extraction_revision) p
+        )) AS extraction_review
       FROM portal.invoices_v1 i
      WHERE ${headerParts.clauses.join(" AND ")}
      LIMIT 1
@@ -422,10 +480,11 @@ export async function getInvoiceDetail(
     completedAt: continuationRow.completed_at === null ? null : iso(continuationRow.completed_at),
   } : null;
   const permissions = await readActorPermissions(query, actor);
-  const history = await readInvoiceHistory(query, scope, universalRawId);
+  const history = await readInvoiceHistory(query, scope, universalRawId, header.extraction_review);
   const invoice = { ...mapInvoiceSummary(header), hasOriginal: header.has_original === true,
     issuerActivityStart: header.fecha_inicio_actividades ?? null,
-    extractionReview: header.extraction_review ?? null,
+    extractionReview: header.extraction_review ?? null, workReason: header.work_reason,
+    processingLabel: processingLabel(header.work_reason, header.processing_stage, continuation?.status),
     items: items.map(mapInvoiceItem), task, humanOutcome, continuation, history };
   const sourceAssignee = outcomeRow?.source_assignee;
   return { ...invoice, allowedActions: availableActions(invoice, actor, permissions, sourceAssignee == null ? null : String(sourceAssignee)) };

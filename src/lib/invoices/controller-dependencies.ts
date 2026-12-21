@@ -16,7 +16,7 @@ import type { InvoiceControllerDependencies } from "./controller";
 export const invoiceControllerDependencies: InvoiceControllerDependencies = {
   authenticate: requireAuthenticatedUser,
   resolveScope: resolveInvoiceReadScope,
-  list: (scope, filters) => listInvoices(postgresQuery, scope, filters),
+  list: (scope, filters, actor) => listInvoices(postgresQuery, scope, filters, actor),
   detail: (scope, id, actor) => getInvoiceDetail(postgresQuery, scope, id, actor),
   listMetadata: (user, scope) => readListMetadata(user.id, scope),
   stats: (scope) => getInvoiceStats(postgresQuery, scope),

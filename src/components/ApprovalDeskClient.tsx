@@ -2,7 +2,7 @@
 
 import { useListMetrics } from "@/hooks/useListMetrics";
 import { useEffect, useState } from "react";
-import { RefreshCw, SlidersHorizontal } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { deskContent, secondary } from "./deskStyles";
 import { Header } from "./Header";
 import { KPIBar } from "./KPIBar";
@@ -13,12 +13,12 @@ import { InvoiceTable } from "./InvoiceTable";
 import { InvoiceDetailDrawer } from "./InvoiceDetailDrawer";
 import { useInvoiceDetailQuery, useInvoicesQuery } from "@/hooks/useInvoices";
 import { formatDateTime } from "@/lib/utils";
-import type { TabType, DisplayCategory } from "@/types/invoice";
+import type { TabType } from "@/types/invoice";
 
 const emptyFilters: FilterState = { processingStage: "", preparationStatus: "", currency: "", issueDateFrom: "", issueDateTo: "" };
 
 export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null, metricsEnabled = false }: { metricsEnabled?: boolean; weeklyReport?: boolean; initialInvoice?: number | null }) {
-  const [tab, setTab] = useState<TabType>("processing");
+  const [tab, setTab] = useState<TabType>("verification");
   const [search, setSearch] = useState("");
   const [settledSearch, setSettledSearch] = useState("");
   const waitingForSearch = search !== "" && search !== settledSearch;
@@ -50,8 +50,8 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
   else if (loading) status = "Loading invoices…";
   else if (list.isFetching) status = "Updating invoices…";
   else if (rows.length === 0) status = "No invoices found.";
-  const counts: Record<DisplayCategory, number> = { PROCESSING: 0, NEEDS_REVIEW: 0, APPROVED: 0, REJECTED: 0 };
-  for (const group of groups ?? []) counts[group.code] = group.count;
+  const counts = data?.counts;
+  const activeFilterCount = Object.values(filters).filter(Boolean).length;
   const next = data?.nextCursor;
   function resetPage(update: () => void) { update(); setPages([]); }
   return (
@@ -64,17 +64,19 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
           <KPIBar stats={groups} />
         </section>
         <div className="space-y-2.5 sm:space-y-4 pt-1 sm:pt-2 w-full">
-          <TabsNav currentTab={tab} counts={data ? counts : undefined} onTabChange={value => { if (value !== tab || pages.length) { begin(value === tab ? "page" : "tab"); resetPage(() => setTab(value)); } }} />
-          <FilterBar search={search} onSearchChange={value => { begin("search"); resetPage(() => setSearch(value)); }}
-            selectedVendor={vendor ? "vendor:" + vendor : "ALL"} onVendorChange={value => { begin("vendor"); resetPage(() => setVendor(value === "ALL" ? "" : value.slice(7))); }}
-            vendors={data?.filterOptions.vendors} totalResults={data?.data.length} />
-          <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-mono text-zinc-500">
-            <span role="status" aria-atomic="true">{status}</span>
-            <span>{data && formatDateTime(data.lastUpdatedAt)}</span>
-            <button className={secondary} aria-label="Actualizar" title="Actualizar" aria-disabled={waitingForSearch || list.isFetching} onClick={() => { if (!waitingForSearch && !list.isFetching) void list.refetch(); }}><RefreshCw size={14} /></button>
-            <button aria-expanded={advanced} aria-controls="advanced-filters" className={secondary} onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={14} />Filtros avanzados</button>
-          </div>
-          <div id="advanced-filters" hidden={!advanced}><AdvancedFilters value={filters} options={data?.filterOptions} onChange={value => { begin(); resetPage(() => setFilters(value)); }} /></div>
+          <TabsNav currentTab={tab} counts={counts} onTabChange={value => { if (value !== tab || pages.length) { begin(value === tab ? "page" : "tab"); resetPage(() => setTab(value)); } }} />
+          <section aria-label="Invoice filters" className="rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60">
+            <FilterBar search={search} onSearchChange={value => { begin("search"); resetPage(() => setSearch(value)); }}
+              selectedVendor={vendor ? "vendor:" + vendor : "ALL"} onVendorChange={value => { begin("vendor"); resetPage(() => setVendor(value === "ALL" ? "" : value.slice(7))); }}
+              vendors={data?.filterOptions.vendors} expanded={advanced} activeCount={activeFilterCount} onToggle={() => setAdvanced(!advanced)} />
+            <div id="advanced-filters" hidden={!advanced}><AdvancedFilters value={filters} options={data?.filterOptions} onChange={value => { begin(); resetPage(() => setFilters(value)); }} /></div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 px-3 py-2 font-mono text-xs text-zinc-600 sm:px-4 dark:border-zinc-800 dark:text-zinc-400">
+              <span><strong className="text-zinc-900 dark:text-zinc-200">{counts?.[tab] ?? "—"}</strong> {counts?.[tab] === 1 ? "invoice" : "invoices"}</span>
+              <span role="status" aria-atomic="true" className={data && !list.isFetching ? "sr-only" : ""}>{status}</span>
+              <span className="ml-auto">{data && `Updated ${formatDateTime(data.lastUpdatedAt)}`}</span>
+              <button className={secondary} aria-label="Refresh invoices" title="Refresh invoices" aria-disabled={waitingForSearch || list.isFetching} onClick={() => { if (!waitingForSearch && !list.isFetching) void list.refetch(); }}><RefreshCw size={14} /></button>
+            </div>
+          </section>
           <section aria-busy={loading || list.isFetching} aria-label="Invoice List" className="w-full">
             {failed ? <div role="alert" className="rounded-xl border border-rose-500/30 p-6 text-sm text-center">
               <p>Unable to load invoices. Check the database connection and try again.</p>
