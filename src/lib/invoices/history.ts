@@ -1,3 +1,4 @@
+import { fieldName } from "./review-labels";
 import type { ExtractionReview, InvoiceHistoryEvent } from "@/types/invoice";
 import type { QueryExecutor } from "./repository";
 import type { InvoiceReadScope } from "./scope";
@@ -73,20 +74,6 @@ interface HistoryRow extends Record<string, unknown> {
   to_status: string | null;
   invalidated: boolean;
   replacement_id: string | null;
-}
-
-const fieldNames = new Map(Object.entries({
-  "Precio unitario": "Unit price", Cantidad: "Quantity", Subtotal: "Subtotal", Descripción: "Description",
-  "Desglose de IVA": "VAT breakdown", "Importe total": "Invoice total", "Otros tributos": "Other taxes",
-  "Razón social del emisor": "Issuer name", "CUIT del emisor": "Issuer tax ID", "CUIT del receptor": "Recipient tax ID",
-  "Fecha de emisión": "Issue date", "Número del comprobante": "Invoice number", "Punto de venta": "Point of sale",
-  Moneda: "Currency", CAE: "CAE", "Revisión del comprobante": "Document review",
-}));
-
-function fieldName(label: string | null) {
-  const [name, line] = (label ?? "").split(" · renglón ");
-  const field = fieldNames.get(name) ?? "Invoice field";
-  return line && /^\d+$/.test(line) ? `${field} (line ${line})` : field;
 }
 
 function auditValue(value: unknown): string {

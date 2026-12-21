@@ -4,27 +4,52 @@ import { formatDate } from "@/lib/utils";
 import { useRef, useState } from "react";
 import type { ExtractionReview, InvoiceDetail } from "@/types/invoice";
 import type { ExtractionDecisionInput } from "@/lib/tasks/contracts";
+import { ReviewRows } from "./ReviewRows";
+import { secondaryButton } from "./BulkClassification";
+import { fieldName, reviewValueKey, valueLabel } from "@/lib/invoices/review-labels";
 
-const labels: Record<string, string> = {
-  razon_social_emisor: "Razón social del emisor", nombre_comercial_emisor: "Nombre comercial",
-  importe_total: "Importe total", subtotal: "Subtotal", punto_de_venta: "Punto de venta",
-  comp_nro: "Número de comprobante", fecha_emision: "Fecha de emisión", moneda: "Moneda", cae: "CAE",
-};
+const inputStyle = "mt-1 block w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 focus-visible:outline-amber-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
 
 function displayValue(field: string, value: string | null | undefined) {
-  if (!value) return "Sin dato";
+  if (!value) return "No value available";
   if (/^(fecha_|periodo_(desde|hasta)$)/.test(field) && /^\d{4}-\d{2}(?:-\d{2})?$/.test(value)) return formatDate(value);
   return value;
 }
 
-export function ExtractionReviewPanel({ invoice, review, guard, onChanged }: {
+type ReviewProps = {
   invoice: InvoiceDetail; review: ExtractionReview;
   guard(action: () => void): void; onChanged(): Promise<void> | void;
+};
+
+export function ExtractionReviewPanel(props: ReviewProps) {
+  const { review } = props;
+  const [busy, setBusy] = useState(false);
+  const identified = new Map<string, string>();
+  const knownPaths = new Set<string>();
+  for (const point of review.points ?? []) {
+    const line = point.label.match(/ · renglón (\d+)$/)?.[1];
+    const key = line ? `Renglón ${line} · ${point.field_key.split("/").at(-1)}` : reviewValueKey(point.field_key);
+    knownPaths.add(point.field_key);
+    identified.set(point.field_key === "document" ? "" : key, fieldName(point.label));
+  }
+  for (const path of [review.sourceField, ...review.observedFields, ...Object.keys(review.proposals ?? {})]) {
+    if (!path || knownPaths.has(path) || ["document", "documento"].includes(path)) continue;
+    const key = reviewValueKey(path);
+    if (key && !identified.has(key) && (key in review.values || path === review.sourceField || valueLabel(key) !== key))
+      identified.set(key, valueLabel(key));
+  }
+  if (!identified.size) identified.set("", "Document review");
+  return <ReviewRows rows={Array.from(identified, ([key, label]) => ({
+    key, label, content: <CaseActions {...props} initialField={key} busy={busy} setBusy={setBusy}/>,
+  }))}/>;
+}
+
+function CaseActions({ invoice, review, guard, onChanged, initialField, busy, setBusy }: ReviewProps & {
+  initialField: string; busy: boolean; setBusy(value: boolean): void;
 }) {
-  const firstObserved = review.sourceField || review.observedFields[0]?.split("/").at(-1) || "";
   const fields = Array.from(new Set([...Object.keys(review.values), ...Object.keys(review.proposals ?? {}),
     ...(review.sourceField ? [review.sourceField] : [])]));
-  const [field, setField] = useState(fields.includes(firstObserved) ? firstObserved : "");
+  const [field, setField] = useState(fields.includes(initialField) ? initialField : "");
   const [other, setOther] = useState("");
   const [linkSource, setLinkSource] = useState(false);
   const [reason, setReason] = useState("");
@@ -32,7 +57,6 @@ export function ExtractionReviewPanel({ invoice, review, guard, onChanged }: {
   const [replacement, setReplacement] = useState("");
   const [reference, setReference] = useState("");
   const [approve, setApprove] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const retry = useRef<{ body: string; id: string } | null>(null);
   const selected = field === "other" ? other.trim() : field;
@@ -70,101 +94,98 @@ export function ExtractionReviewPanel({ invoice, review, guard, onChanged }: {
       });
       if (!response.ok) {
         if (response.status === 409) await onChanged();
-        throw new Error(response.status === 422 ? "Revisá el campo, el valor y el original antes de enviar."
-          : response.status === 409 ? "El caso o la etapa cambió. Revisá el detalle actualizado."
-          : response.status === 403 ? "Tu usuario no puede decidir sobre este caso." : "No se pudo confirmar el envío. Podés reintentarlo.");
+        throw new Error(response.status === 422 ? "Check the field and value against the original before submitting."
+          : response.status === 409 ? "This review changed. Check the updated details."
+          : response.status === 403 ? "You do not have permission to resolve this review." : "Could not confirm submission. Try again.");
       }
       await onChanged();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Error de conexión. Podés reintentar el envío."); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Connection failed. Try again."); }
     finally { setBusy(false); }
   }
   const actionable = review.canDecide && review.current && review.status === "pending" && !review.referral;
-  return <section className="space-y-2 rounded-lg border p-3 text-sm">
-    <h3 className="font-semibold">Advertencia de extracción · Revisión {review.revision}</h3>
-    {review.warnings.map((warning, i) => <p key={i}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</p>)}
-    {review.observedFields.length > 0 && <p>Campos de la advertencia · {review.observedFields.join(", ")}</p>}
-    {review.sourceField && <p>Campo indicado en la derivación · {labels[review.sourceField] ?? review.sourceField}</p>}
-    {review.status !== "pending" ? <p>Caso cerrado</p> : review.referral ? <p role="status">{review.referral === "correction"
-      ? "Derivada a corrección. La contabilización está bloqueada." : "Derivada a Contaduría para regularización."}</p>
-      : !review.current ? <p>La revisión del caso ya no está vigente.</p> : null}
-    <label className="block">Campo observado
-      <select className="ml-2 rounded border bg-transparent p-1" value={field} onChange={e => {
+  return <div className="space-y-3">
+    {review.referral ? <p role="status">{review.referral === "correction"
+      ? "Referred for correction. Posting is on hold." : "Referred to Accounting for regularization."}</p>
+      : !review.current ? <p>This review belongs to an earlier revision.</p>
+      : <p>{review.posted ? "Compare the posted invoice with the original." : "Compare the extracted invoice with the original."} Select the field you checked.</p>}
+    <label className="block">Field to verify
+      <select className={inputStyle} value={field} onChange={e => {
         setField(e.target.value);
         setLinkSource(false);
         setValue("");
       }}>
-        <option value="">Elegí el campo</option>
-        {fields.map(key => <option key={key} value={key}>{labels[key] ?? key}</option>)}
-        <option value="other">Otro campo</option>
+        <option value="">Select a field</option>
+        {fields.map(key => <option key={key} value={key}>{valueLabel(key)}</option>)}
+        <option value="other">Other field</option>
       </select>
     </label>
-    {field === "other" && <label className="block">Nombre del campo <input maxLength={160} value={other}
-      onChange={e => setOther(e.target.value)} className="rounded border bg-transparent p-1" /></label>}
-    {field && field !== "other" && <p>{review.posted ? "Valor contabilizado" : "Valor extraído"} · <strong>{displayValue(field, review.values[field])}</strong></p>}
+    {field === "other" && <label className="block">Field name <input maxLength={160} value={other}
+      onChange={e => setOther(e.target.value)} className={inputStyle} /></label>}
+    {field && field !== "other" && <p>{review.posted ? "Posted value" : "Extracted value"} · <strong>{displayValue(field, review.values[field])}</strong></p>}
     {actionable && <fieldset disabled={busy} className="space-y-2">
-      <label className="block">Motivo de la diferencia <textarea maxLength={1000} value={reason}
-        onChange={e => setReason(e.target.value)} className="block w-full rounded border bg-transparent p-2" /></label>
+      <label className="block">Reason for the difference <textarea maxLength={1000} value={reason}
+        onChange={e => setReason(e.target.value)} className={inputStyle} /></label>
       {!review.posted && invoice.task && invoice.allowedActions.includes("stage.approve") && <label className="block">
-        <input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} /> Aprobar también la etapa si el dato coincide
+        <input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} /> Also approve this stage if the value matches
       </label>}
       <div className="flex flex-wrap gap-2">
-        <button disabled={!field || field === "other"} className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("match"); })}>Verifiqué el dato y coincide</button>
-        <button disabled={!selected || !reason.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("difference"); })}>Encontré una diferencia</button>
+        <button disabled={!field || field === "other"} className={secondaryButton}
+          onClick={() => guard(() => { void send("match"); })}>Value matches · close review</button>
+        <button disabled={!selected || !reason.trim()} className={secondaryButton}
+          onClick={() => guard(() => { void send("difference"); })}>Report a difference</button>
       </div>
     </fieldset>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="text-rose-700 dark:text-rose-400">{error}</p>}
     {review.referral === "regularization" && review.posted && review.current && review.accounting && review.status === "pending" &&
       <fieldset disabled={busy} className="space-y-2">
-        <label className="block">Resultado de la regularización <textarea value={reason} maxLength={1000}
-          onChange={e => setReason(e.target.value)} className="block w-full rounded border p-2" /></label>
-        <label className="block">Referencia verificable del trámite <input value={reference} maxLength={1000}
-          onChange={e => setReference(e.target.value)} className="block w-full rounded border p-1" /></label>
-        <button disabled={!reason.trim() || !reference.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("regularize"); })}>Cerrar regularización</button>
+        <label className="block">Regularization outcome <textarea value={reason} maxLength={1000}
+          onChange={e => setReason(e.target.value)} className={inputStyle} /></label>
+        <label className="block">Supporting reference <input value={reference} maxLength={1000}
+          onChange={e => setReference(e.target.value)} className={inputStyle} /></label>
+        <button disabled={!reason.trim() || !reference.trim()} className={secondaryButton}
+          onClick={() => guard(() => { void send("regularize"); })}>Complete regularization</button>
       </fieldset>}
     {review.documentWait && <p role="status">{{
-      legible_copy: "Pendiente de copia legible.", supplier_document: "Pendiente del comprobante corregido del proveedor.",
-      replacement_linked: "Comprobante corregido vinculado al original.",
+      legible_copy: "Waiting for a legible copy.", supplier_document: "Waiting for a corrected supplier invoice.",
+      replacement_linked: "Corrected invoice linked to the original.",
     }[review.documentWait]}</p>}
     {review.referral === "correction" && !review.documentWait && review.canDecide && review.current && review.status === "pending" &&
       <fieldset disabled={busy} className="space-y-2">
-        <label className="block">Valor que figura en el original
-          <input value={value} maxLength={1000} onChange={e => setValue(e.target.value)} className="block rounded border p-1" />
+        <label className="block">Value on the original
+          <input value={value} maxLength={1000} onChange={e => setValue(e.target.value)} className={inputStyle} />
         </label>
-        {/(^| · )(importe_total|subtotal|precio_unitario|cantidad)$/.test(selected) && <p>Sin separador de miles. Por ejemplo, 18500,00.</p>}
-        <label className="block">Motivo de la propuesta o confirmación
-          <textarea value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} className="block w-full rounded border p-2" />
+        {/(^| · )(importe_total|subtotal|precio_unitario|cantidad)$/.test(selected) && <p>Omit thousands separators. For example, 18500.00.</p>}
+        <label className="block">Reason for the proposed or confirmed value
+          <textarea value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} className={inputStyle} />
         </label>
         {canLinkSource && Object.hasOwn(review.values, selected) && <label className="block">
-          <input type="checkbox" checked={linkSource} onChange={e => setLinkSource(e.target.checked)} /> Vincular esta propuesta con la observación «{source}»
+          <input type="checkbox" checked={linkSource} onChange={e => setLinkSource(e.target.checked)} /> Link this proposal to the finding “{valueLabel(source)}”
         </label>}
         <button disabled={!Object.hasOwn(review.values, selected) || !reason.trim() || !value.trim()}
-          className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("propose"); })}>Proponer corrección</button>
+          className={secondaryButton}
+          onClick={() => guard(() => { void send("propose"); })}>Propose correction</button>
         {proposals.map(([difference, proposal]) => proposal && <div key={difference}>
-          <p>{labels[proposal.field] ?? proposal.field} · Valor propuesto · <strong>{displayValue(proposal.field, proposal.value)}</strong>.
-            {" "}Diferencia que se resolverá · {difference}</p>
-          {review.accounting && <button disabled={!reason.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
+          <p>{valueLabel(proposal.field)} · Proposed value · <strong>{displayValue(proposal.field, proposal.value)}</strong>.
+            {" "}Finding to resolve · {valueLabel(difference)}</p>
+          {review.accounting && <button disabled={!reason.trim()} className={secondaryButton}
             onClick={() => guard(() => { void send("confirm", { difference, field: proposal.field, value: proposal.value }); })}>
-            Contrasté el original y confirmo {displayValue(proposal.field, proposal.value)}
+            Confirm original value {displayValue(proposal.field, proposal.value)}
           </button>}
         </div>)}
-        <button disabled={!selected || field === "other" || !reason.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("report_field"); })}>Registrar otra diferencia</button>
-        <button disabled={!reason.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("request_copy"); })}>Solicitar copia legible</button>
-        {review.canRequestSupplier && <button disabled={!reason.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
-          onClick={() => guard(() => { void send("request_supplier"); })}>Registrar solicitud de comprobante corregido</button>}
+        <button disabled={!selected || field === "other" || !reason.trim()} className={secondaryButton}
+          onClick={() => guard(() => { void send("report_field"); })}>Report another difference</button>
+        <button disabled={!reason.trim()} className={secondaryButton}
+          onClick={() => guard(() => { void send("request_copy"); })}>Request a legible copy</button>
+        {review.canRequestSupplier && <button disabled={!reason.trim()} className={secondaryButton}
+          onClick={() => guard(() => { void send("request_supplier"); })}>Record request for a corrected invoice</button>}
       </fieldset>}
     {review.current && review.canLink && review.documentWait === "supplier_document" && <fieldset disabled={busy} className="space-y-2">
-      <label className="block">ID de la factura corregida <input inputMode="numeric" value={replacement}
-        onChange={e => setReplacement(e.target.value)} className="rounded border p-1" /></label>
-      <label className="block">Motivo del vínculo <textarea value={reason} maxLength={1000} onChange={e => setReason(e.target.value)}
-        className="block w-full rounded border p-2" /></label>
-      <button disabled={!/^[1-9][0-9]{0,8}$/.test(replacement) || !reason.trim()} className="rounded border px-3 py-2 disabled:opacity-50"
-        onClick={() => guard(() => { void send("link_supplier"); })}>Vincular comprobante corregido</button>
+      <label className="block">Corrected invoice ID <input inputMode="numeric" value={replacement}
+        onChange={e => setReplacement(e.target.value)} className={inputStyle} /></label>
+      <label className="block">Reason for linking <textarea value={reason} maxLength={1000} onChange={e => setReason(e.target.value)}
+        className={inputStyle} /></label>
+      <button disabled={!/^[1-9][0-9]{0,8}$/.test(replacement) || !reason.trim()} className={secondaryButton}
+        onClick={() => guard(() => { void send("link_supplier"); })}>Link corrected invoice</button>
     </fieldset>}
-  </section>;
+  </div>;
 }
