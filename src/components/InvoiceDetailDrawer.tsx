@@ -217,7 +217,8 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
               </div>
             </div>}
             {!accounting && taskPanel}
-            <InvoiceHistoryTimeline events={invoice.history} currentRevision={invoice.extractionRevision} />
+            <InvoiceHistoryTimeline key={invoice.universalRawId} events={invoice.history} currentRevision={invoice.extractionRevision}
+              invoiceNumber={[invoice.pointOfSale, invoice.documentNumber].filter(Boolean).join("-")} />
             <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 text-xs font-mono">
               <summary className="cursor-pointer">Technical details</summary>
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-words">

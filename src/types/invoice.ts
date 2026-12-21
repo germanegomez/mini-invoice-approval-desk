@@ -139,6 +139,13 @@ export interface InvoiceDetail extends InvoiceSummary {
 }
 
 export interface InvoiceHistoryEvent {
+  stage?: {
+    group: number;
+    area: string;
+    summary: string;
+    action: string;
+    tone: "neutral" | "complete" | "attention";
+  };
   decisions?: { title: string; actor: string | null; occurredAt: string; reason: string | null }[];
   title: string;
   occurredAt: string;

@@ -220,6 +220,7 @@ test("history is detail-only, scoped to the invoice, and exposes only business f
   const loaded = await getInvoiceDetail(query, invoiceIdsReadScope([41, 55]), 41, "7");
   assert.deepEqual(calls.at(-1)?.parameters, [41, [41, 55]]);
   assert.deepEqual(loaded?.history, [{
+    stage: { group: 0, area: "Management", summary: "Invoice rejected", action: "Invoice rejected", tone: "attention" },
     title: "Management · Invoice rejected", occurredAt: "2026-11-02T10:00:00.000Z",
     actor: "Synthetic reviewer", reason: "Synthetic note", revision: 2, fromStatus: "Claimed",
     toStatus: "Completed", invalidated: false,
@@ -254,6 +255,27 @@ test("timeline has an explicit empty state and omits absent actor, reason and tr
   }]);
   assert.match(entry, /New invoice revision/);
   assert.doesNotMatch(entry, /Actor:|“|No visible audit events|Invalidated by/);
+});
+
+test("history groups by task instance, labels the actual sector and preserves the chronology of a return visit", async () => {
+  const decision = { source: 1, stage: "sector_approval", queue_role: "maintenance", revision: "3",
+    actor: "B", from_status: "claimed", to_status: "completed", invalidated: false, reason: null };
+  const rows = [
+    { ...decision, instance: "9", action: "approve_stage", occurred_at: "2026-11-03T13:10:06Z" },
+    { ...decision, instance: "9", action: "claim_task", actor: "A", occurred_at: "2026-11-03T02:55:12Z" },
+    { ...decision, instance: "8", action: "approve_stage", invalidated: true, occurred_at: "2026-11-02T15:12:00Z" },
+  ];
+  const {query} = queuedQuery([[headerRow], [], [], [], [], [], rows]);
+  const invoice = await getInvoiceDetail(query, invoiceIdsReadScope([41]), 41, "7");
+  assert.ok(invoice);
+  const html = renderToStaticMarkup(createElement(InvoiceHistoryTimeline, {events:invoice.history, currentRevision:3}));
+  assert.equal(html.match(/<details\b/g)?.length, 2);
+  assert.equal(html.match(/>Maintenance<\/span>/g)?.length, 2);
+  assert.match(html, /Invalidated by a later correction/);
+  const firstLog = html.slice(html.indexOf("</summary>"), html.indexOf("</details>"));
+  assert.ok(firstLog.includes("2 Nov 2026") && firstLog.includes("23:55:12"));
+  assert.ok(firstLog.indexOf("Task claimed") < firstLog.indexOf("Stage approved"));
+  assert.ok(firstLog.includes(">A<") && firstLog.includes(">B<"));
 });
 
 test("only the closed review groups its field decisions and preserves each actor and timestamp", async () => {
