@@ -45,7 +45,6 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
   const [hiddenFor, setHiddenFor] = useState<string | null>(null);
   const desktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia("(min-width: 768px)").matches, () => false);
   const review = source?.extractionReview;
-  const closedReview = review?.status === "approved" || review?.status === "corrected";
   const pendingApproval = ["send_to_sector", "sector_approval", "direction_approval"].includes(source?.workReason ?? "");
   const fields = review?.current && !review.posted && !review.referral && review.status === "pending" &&
     review.points?.some(p => p.field_key !== "document") ? review.points : null;
@@ -139,6 +138,8 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
                 setNotice({id:invoice.universalRawId,message});
               }}
               openOriginal={() => setPreviewFor(revisionKey)} />}
+            {!fields && review?.status === "pending" && <ExtractionReviewPanel key={`${invoice.universalRawId}-${review.revision}`}
+              invoice={invoice} review={review} guard={guard} onChanged={onChanged} />}
             {/* Vendor & General Metadata Grid */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs">
               <div>
@@ -164,10 +165,8 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
             </div>
 
             {invoice.issuerTradeName && <p className="text-xs">Trade name · {invoice.issuerTradeName}</p>}
-            {invoice.issuerActivityStart && <p className="text-xs">Business start date del emisor · {formatDate(invoice.issuerActivityStart)}</p>}
+            {invoice.issuerActivityStart && <p className="text-xs">Issuer business start date · {formatDate(invoice.issuerActivityStart)}</p>}
 
-            {!fields && !closedReview && invoice.extractionReview && <ExtractionReviewPanel key={`${invoice.universalRawId}-${invoice.extractionReview.revision}`}
-              invoice={invoice} review={invoice.extractionReview} guard={guard} onChanged={onChanged} />}
             {accounting && taskPanel}
             {canEdit ? <ClassificationEditor key={[invoice.universalRawId, invoice.extractionRevision, invoice.task?.id].join("-")}
               ref={editor} invoice={invoice} onChanged={onChanged} onDirtyChange={onDirtyChange} /> : <div className="space-y-2 sm:space-y-3">
@@ -232,7 +231,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
                 <dt>Classification complete</dt><dd>{invoice.classificationComplete ? "Yes" : "No"}</dd>
                 <dt>Updated</dt><dd>{formatDateTime(invoice.updatedAt)}</dd>
               </dl>
-              {closedReview && review && <div className="mt-3 space-y-1 border-t border-zinc-200 pt-3 [overflow-wrap:anywhere] dark:border-zinc-800">
+              {review && <div className="mt-3 space-y-1 border-t border-zinc-200 pt-3 [overflow-wrap:anywhere] dark:border-zinc-800">
                 <h4 className="font-semibold">Extraction diagnostics · Revision {review.revision}</h4>
                 {review.warnings.map((warning, i) => <p key={i}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</p>)}
                 {review.observedFields.map(field => <p key={field}><code>{field}</code></p>)}
