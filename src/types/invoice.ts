@@ -95,11 +95,23 @@ export interface InvoiceItem {
   updatedAt: string;
 }
 
+export interface SupplierFieldPoint {
+  case_instance: string;
+  price_source: { page: string; printed: string; candidate: string } | null;
+  can_answer: boolean;
+  field_key: string;
+  label: string;
+  read_value: string | number | Record<string, string | null> | null;
+  state: "pending" | "match" | "correct" | "absent" | "illegible";
+  absent_allowed: boolean | null;
+}
+
 export interface ExtractionReview {
   caseId: string;
   revision: number;
   warnings: unknown[];
   observedFields: string[];
+  points?: SupplierFieldPoint[];
   values: Record<string, string>;
   status: string;
   posted: boolean;

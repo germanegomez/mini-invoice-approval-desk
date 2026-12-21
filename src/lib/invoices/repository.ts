@@ -374,7 +374,10 @@ export async function getInvoiceDetail(
   const headers = await query<HeaderRow>(`
     SELECT ${HEADER_COLUMNS}, i.fecha_inicio_actividades, portal.invoice_original_link(${actorParameter}::bigint, i.universal_raw_id) IS NOT NULL AS has_original,
       portal.extraction_review(${actorParameter}::bigint, i.universal_raw_id)
-        || COALESCE(portal.extraction_referral_details(${actorParameter}::bigint, i.universal_raw_id), '{}'::jsonb) AS extraction_review
+        || COALESCE(portal.extraction_referral_details(${actorParameter}::bigint, i.universal_raw_id), '{}'::jsonb) || jsonb_build_object('points', (
+          SELECT jsonb_agg(to_jsonb(p) ORDER BY p.field_key)
+          FROM portal.supplier_field_details(${actorParameter}::bigint,i.universal_raw_id,i.extraction_revision) p
+        )) AS extraction_review
       FROM portal.invoices_v1 i
      WHERE ${headerParts.clauses.join(" AND ")}
      LIMIT 1

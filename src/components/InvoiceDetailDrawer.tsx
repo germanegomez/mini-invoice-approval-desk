@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { workReasons } from "@/lib/invoices/work-reasons";
 import { ExtractionReviewPanel } from "./ExtractionReviewPanel";
+import { SupplierFieldReview } from "./SupplierFieldReview";
 import { OriginalPreview } from "./OriginalPreview";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ClassificationEditor, type DraftHandle } from "./ClassificationEditor";
@@ -14,6 +16,12 @@ import { InvoiceHistoryTimeline } from "./InvoiceHistoryTimeline";
 import { InvoiceTotal } from "./InvoiceTotal";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { ExternalLink, Eye, FileText, X } from "lucide-react";
+
+function subscribeDesktop(callback: () => void) {
+  const media = window.matchMedia("(min-width: 768px)");
+  media.addEventListener("change",callback);
+  return () => media.removeEventListener("change",callback);
+}
 
 function withoutTestPrefix(value: string | null) {
   return value?.replace(/^SYNTHETIC · /, "") ?? null;
@@ -33,8 +41,15 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
   const [previewFor, setPreviewFor] = useState<string | null>(null);
   const originalUrl = source?.hasOriginal ? `/api/invoices/${source.universalRawId}/original` : null;
   const revisionKey = open && originalUrl ? originalUrl + "#" + source?.extractionRevision : null;
-  const preview = Boolean(revisionKey && previewFor === revisionKey);
+  const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  const desktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia("(min-width: 768px)").matches, () => false);
+  const review = source?.extractionReview;
+  const fields = review?.current && !review.posted && !review.referral && review.status === "pending" &&
+    review.points?.some(p => p.field_key !== "document") ? review.points : null;
+  const preview = Boolean(revisionKey && (previewFor === revisionKey || (desktop && fields && hiddenFor !== revisionKey)));
   function closePreview() {
+    setHiddenFor(revisionKey);
     setPreviewFor(null);
     const field = lastField.current;
     requestAnimationFrame(() => (field?.isConnected ? field : toggle.current)?.focus({ preventScroll: true }));
@@ -53,7 +68,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
     if (editor.current?.dirty) setNextAction(() => action);
     else action();
   }
-  const onClose = () => guard(() => { setPreviewFor(null); onOpenChange(false); });
+  const onClose = () => guard(() => { setPreviewFor(null); setHiddenFor(null); setNotice(null); onOpenChange(false); });
   const accounting = invoice?.task?.stage === "accounting_classification";
   const canEdit = accounting && invoice.allowedActions.some(action => action === "classification.save" || action === "classification.complete");
   const taskPanel = invoice && <TaskActionPanel key={invoice.task?.id ?? "none"} invoice={invoice} guard={guard} onChanged={onChanged} />;
@@ -110,9 +125,18 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
 
           {!invoice && <p role="status" className="p-4 text-sm text-zinc-500">{isLoading ? "Loading invoice details..." : "Unable to load invoice details."}</p>}
           {invoice && <div key="detail" onFocusCapture={event => {
-            if (event.target.matches("input, select, textarea, [role=combobox]")) lastField.current = event.target;
+            if (event.target.matches("input, select, textarea, button, [role=combobox]")) lastField.current = event.target;
           }} className={`${preview ? "hidden md:block" : ""} min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-3.5 sm:py-6 space-y-4 sm:space-y-6`}>
             {invoice.processingStage === "linked_duplicate" && <DuplicateBadge />}
+            {notice?.id===invoice.universalRawId && <p role="status" className="rounded-lg border p-3 text-sm font-semibold">{notice.message}</p>}
+            {fields && review && <SupplierFieldReview key={fields[0].case_instance+"-"+review.revision}
+              invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged}
+              onPlacement={(location, reason) => {
+                const tab = location.charAt(0).toUpperCase()+location.slice(1);
+                const message = location==="automatic" ? "En proceso · revalidación automática" : tab+" · "+(workReasons[reason] ?? reason);
+                setNotice({id:invoice.universalRawId,message});
+              }}
+              openOriginal={() => setPreviewFor(revisionKey)} />}
             {/* Vendor & General Metadata Grid */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs">
               <div>
@@ -140,7 +164,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
             {invoice.issuerTradeName && <p className="text-xs">Nombre comercial · {invoice.issuerTradeName}</p>}
             {invoice.issuerActivityStart && <p className="text-xs">Inicio de actividades del emisor · {formatDate(invoice.issuerActivityStart)}</p>}
 
-            {invoice.extractionReview && <ExtractionReviewPanel key={`${invoice.universalRawId}-${invoice.extractionReview.revision}`}
+            {!fields && invoice.extractionReview && <ExtractionReviewPanel key={`${invoice.universalRawId}-${invoice.extractionReview.revision}`}
               invoice={invoice} review={invoice.extractionReview} guard={guard} onChanged={onChanged} />}
             {accounting && taskPanel}
             {canEdit ? <ClassificationEditor key={[invoice.universalRawId, invoice.extractionRevision, invoice.task?.id].join("-")}
