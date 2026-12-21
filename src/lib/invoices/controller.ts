@@ -45,7 +45,7 @@ function errorMessage(status: number): string {
 export interface InvoiceControllerDependencies {
   authenticate(): Promise<AuthenticatedPortalUser>;
   resolveScope(user: AuthenticatedPortalUser): Promise<InvoiceReadScope>;
-  list(scope: InvoiceReadScope, filters: InvoiceFilters): Promise<InvoicePage>;
+  list(scope: InvoiceReadScope, filters: InvoiceFilters, actor: string): Promise<InvoicePage>;
   detail(scope: InvoiceReadScope, universalRawId: number, actor: string): Promise<InvoiceDetail | null>;
   listMetadata(user: AuthenticatedPortalUser, scope: InvoiceReadScope): Promise<{
     filterOptions: FilterOptions;
@@ -71,13 +71,14 @@ export async function handleInvoiceList(
     const scope = requireConfiguredInvoiceScope(await dependencies.resolveScope(user));
     const filters = parseInvoiceFilters(new URL(request.url).searchParams);
     const [page, { filterOptions, stats }] = await Promise.all([
-      dependencies.list(scope, filters),
+      dependencies.list(scope, filters, user.id),
       dependencies.listMetadata(user, scope),
     ]);
     return privateJson({
       success: true,
       data: page.data,
       nextCursor: page.nextCursor,
+      counts: page.counts,
       filterOptions,
       stats,
       lastUpdatedAt: dependencies.now().toISOString(),

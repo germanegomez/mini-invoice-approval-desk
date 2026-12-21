@@ -33,7 +33,10 @@ export type PreparationStatus = (typeof PREPARATION_STATUSES)[number];
 export const DISPLAY_CATEGORIES = ["PROCESSING", "NEEDS_REVIEW", "APPROVED", "REJECTED"] as const;
 export type DisplayCategory = (typeof DISPLAY_CATEGORIES)[number];
 export const INVOICE_TABS = ["processing", "needs_review", "approved_rejected"] as const;
-export type TabType = (typeof INVOICE_TABS)[number];
+export type LegacyTab = (typeof INVOICE_TABS)[number];
+export const SUPPLIER_TABS = ["verification", "approval", "classification", "history"] as const;
+export type TabType = (typeof SUPPLIER_TABS)[number];
+export interface ReviewPoint { key: string; label: string }
 
 export interface CategoryStats {
   code: DisplayCategory;
@@ -42,6 +45,8 @@ export interface CategoryStats {
 }
 
 export interface InvoiceSummary {
+  workReason?: string;
+  reviewPoints?: ReviewPoint[];
   category: DisplayCategory;
   itemCount: number;
   universalRawId: number;
@@ -174,7 +179,8 @@ export interface PostApprovalJob {
 }
 
 export interface InvoiceFilters {
-  tab?: TabType;
+  tab?: TabType | LegacyTab;
+  reason?: string;
   vendor?: string;
   processingStage?: ProcessingStage;
   preparationStatus?: PreparationStatus;
@@ -214,6 +220,7 @@ export interface InvoiceStats {
 }
 
 export interface InvoiceListResponse {
+  counts?: Record<TabType, number>;
   success: true;
   data: InvoiceSummary[];
   nextCursor: string | null;

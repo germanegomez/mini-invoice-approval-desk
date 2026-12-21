@@ -1,7 +1,7 @@
 import { availableActions, type PermissionRow } from "@/lib/tasks/available-actions";
 import { categorySql, tabCategories } from "./presentation";
 import { readInvoiceHistory } from "./history";
-import { DISPLAY_CATEGORIES } from "@/types/invoice";
+import { DISPLAY_CATEGORIES, SUPPLIER_TABS, type LegacyTab, type TabType, type ReviewPoint } from "@/types/invoice";
 import type { InvoiceReadScope } from "./scope";
 import { decodeInvoiceCursor, encodeInvoiceCursor } from "./cursor";
 import type {
@@ -230,8 +230,8 @@ function scopedWhere(
   addScope(parts, scope, alias);
   if (!filters) return parts;
 
-  if (filters.tab) {
-    parts.clauses.push(`(${categorySql}) = ANY(${pushParameter(parts, tabCategories[filters.tab])}::text[])`);
+  if (filters.tab && filters.tab in tabCategories) {
+    parts.clauses.push(`(${categorySql}) = ANY(${pushParameter(parts, tabCategories[filters.tab as LegacyTab])}::text[])`);
   }
   if (filters.vendor) {
     parts.clauses.push(`${alias}.razon_social_emisor = ${pushParameter(parts, filters.vendor)}`);
@@ -277,6 +277,7 @@ function scopedWhere(
 }
 
 export interface InvoicePage {
+  counts?: Record<TabType, number>;
   data: InvoiceSummary[];
   nextCursor: string | null;
 }
@@ -285,7 +286,12 @@ export async function listInvoices(
   query: QueryExecutor,
   scope: InvoiceReadScope,
   filters: InvoiceFilters,
+  actor?: string,
 ): Promise<InvoicePage> {
+  if (filters.tab && SUPPLIER_TABS.includes(filters.tab as TabType)) {
+    if (!actor) throw new Error("Supplier worklist requires an actor");
+    return supplierPage(query, actor, filters);
+  }
   const parts = scopedWhere(scope, filters);
   const limit = pushParameter(parts, filters.limit + 1);
   const rows = await query<HeaderRow>(`
@@ -314,6 +320,45 @@ export async function listInvoices(
     nextCursor: last
       ? encodeInvoiceCursor({ updatedAt: last.cursor_updated_at, universalRawId: Number(last.universal_raw_id) })
       : null,
+  };
+}
+
+async function supplierPage(query: QueryExecutor, actor: string, filters: InvoiceFilters): Promise<InvoicePage> {
+  const cursor = filters.cursor ? decodeInvoiceCursor(filters.cursor) : null;
+  const parameters = [actor, filters.vendor, filters.currency, filters.issueDateFrom, filters.issueDateTo,
+    filters.search, filters.processingStage, filters.preparationStatus, filters.reason, filters.tab,
+    cursor?.updatedAt, cursor?.universalRawId, filters.limit + 1].map(value => value ?? null);
+  // The four badges and the page use the same authorized, filtered snapshot.
+  const rows = await query<HeaderRow & { counts: Record<TabType, number>; reason: string; points: ReviewPoint[] }>(`
+    WITH work AS MATERIALIZED (
+      SELECT * FROM portal.supplier_worklist_v1($1,$2,$3,$4,$5,$6,$7,$8)
+      WHERE ($9::text IS NULL OR reason=$9)
+    ), counts AS (
+      SELECT jsonb_build_object(${SUPPLIER_TABS.map(tab =>
+        `'${tab}', count(*) FILTER (WHERE location='${tab}')`).join(", ")}) AS counts FROM work
+    ), page_keys AS MATERIALIZED (
+      SELECT w.*, i.updated_at FROM work w JOIN portal.invoices_v1 i USING (universal_raw_id, extraction_revision)
+      WHERE w.location=$10 AND ($11::timestamptz IS NULL OR (i.updated_at, i.universal_raw_id)
+        < ($11::timestamptz AT TIME ZONE 'UTC', $12::integer))
+      ORDER BY i.updated_at DESC, i.universal_raw_id DESC LIMIT $13
+    )
+    SELECT counts.counts, page.* FROM counts LEFT JOIN LATERAL (
+      SELECT ${HEADER_COLUMNS}, k.reason,
+        CASE WHEN k.reason='review_extraction' THEN (
+          SELECT jsonb_agg(jsonb_build_object('key',field_key,'label',label) ORDER BY field_key)
+          FROM portal.supplier_review_points_v1($1,i.universal_raw_id,i.extraction_revision)
+        ) END AS points
+      FROM page_keys k JOIN portal.invoices_v1 i USING (universal_raw_id, extraction_revision)
+    ) page ON true ORDER BY page.updated_at DESC, page.universal_raw_id DESC
+  `, parameters);
+  const visible = rows.filter(row => row.universal_raw_id != null);
+  const last = visible.length > filters.limit ? visible[filters.limit - 1] : null;
+  return {
+    counts: rows[0].counts,
+    data: visible.slice(0, filters.limit).map(row => ({
+      ...mapInvoiceSummary(row), workReason: row.reason, reviewPoints: row.points ?? [],
+    })),
+    nextCursor: last ? encodeInvoiceCursor({ updatedAt: last.cursor_updated_at, universalRawId: last.universal_raw_id }) : null,
   };
 }
 

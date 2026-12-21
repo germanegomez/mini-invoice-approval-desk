@@ -1,4 +1,5 @@
 import React from "react";
+import { workReasons } from "@/lib/invoices/work-reasons";
 import type { InvoiceSummary } from "@/types/invoice";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { StatusBadge, DuplicateBadge } from "./StatusBadge";
@@ -135,8 +136,14 @@ export function InvoiceTable({
                 {/* Status & Badges */}
                 <TableCell className="px-2 py-2.5 sm:px-3 sm:py-3.5">
                   <div className="flex flex-col items-center justify-center gap-1">
-                    <StatusBadge status={inv.category} size="sm" />
-                    {isDuplicate && <DuplicateBadge />}
+                    {inv.workReason ? (
+                      <div className="min-w-24 text-left text-xs text-zinc-700 dark:text-zinc-300">
+                        {inv.reviewPoints?.length ? <>
+                          <strong>{inv.reviewPoints.length} {inv.reviewPoints.length === 1 ? "pendiente" : "pendientes"}</strong>
+                          <ul>{inv.reviewPoints.map(point => <li key={point.key}>{point.label}</li>)}</ul>
+                        </> : workReasons[inv.workReason] ?? "Revisión del comprobante"}
+                      </div>
+                    ) : <><StatusBadge status={inv.category} size="sm" />{isDuplicate && <DuplicateBadge />}</>}
                   </div>
                 </TableCell>
 
