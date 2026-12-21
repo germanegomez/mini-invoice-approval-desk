@@ -104,9 +104,10 @@ function FieldForm({ point, send, busy, review, critical }: {
   </fieldset>;
 }
 
-export function SupplierFieldReview({ invoice, review, points, guard, onChanged, onPlacement, openOriginal }: {
+export function SupplierFieldReview({ invoice, review, points, guard, onChanged, onPlacement, openOriginal, onActiveChange }: {
   invoice: InvoiceDetail; review: ExtractionReview; points: SupplierFieldPoint[];
   guard(action: () => void): void; onChanged(): Promise<void> | void; openOriginal(): void; onPlacement(location: string, reason: string): void;
+  onActiveChange?(field: string | null): void;
 }) {
   const pending = points.filter(p => !resolved(p));
   const [busy,setBusy] = useState(false);
@@ -150,8 +151,8 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
   const other = points.filter(p => !criticalPaths.has(p.field_key));
   const fieldContent = new Map(points.map(p => [p.field_key, { done: resolved(p), actions: actions(p) }]));
   return <>
-    {critical.length > 0 && <CriticalConfidenceReview fields={critical} invoice={invoice} alert={error} fieldContent={fieldContent}/>}
-    {other.length > 0 && <ReviewRows alert={critical.length ? undefined : error} rows={other.map(p => ({
+    {critical.length > 0 && <CriticalConfidenceReview fields={critical} invoice={invoice} alert={error} fieldContent={fieldContent} onField={onActiveChange}/>}
+    {other.length > 0 && <ReviewRows onActiveChange={onActiveChange} alert={critical.length ? undefined : error} rows={other.map(p => ({
     key: p.field_key, label: fieldName(p.label), done: resolved(p),
     status: fieldStatus(p, review.posted),
     content: <>

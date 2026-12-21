@@ -387,7 +387,7 @@ export async function getInvoiceDetail(
         || COALESCE(portal.extraction_referral_details(${actorParameter}::bigint, i.universal_raw_id), '{}'::jsonb) || jsonb_build_object('points', (
           SELECT jsonb_agg(to_jsonb(p) ORDER BY p.field_key)
           FROM portal.supplier_field_details(${actorParameter}::bigint,i.universal_raw_id,i.extraction_revision) p
-        )) AS extraction_review
+        ), 'locations', portal.review_field_locations(${actorParameter}::bigint,i.universal_raw_id,i.extraction_revision)) AS extraction_review
       FROM portal.invoices_v1 i
      WHERE ${headerParts.clauses.join(" AND ")}
      LIMIT 1

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, CircleDot } from "lucide-react";
 
 export interface ReviewRow {
@@ -12,12 +12,16 @@ export interface ReviewRow {
   content: ReactNode;
 }
 
-export function ReviewRows({ rows, alert, fieldCount }: { rows: ReviewRow[]; alert?: string; fieldCount?: number }) {
+export function ReviewRows({ rows, alert, fieldCount, onActiveChange }: {
+  rows: ReviewRow[]; alert?: string; fieldCount?: number; onActiveChange?(field: string | null): void;
+}) {
   const id = useId();
   const pending = rows.filter(row => !row.done);
   const [selection, select] = useState<{ key: string | null; pending: string } | null>(null);
   const pendingKeys = JSON.stringify(pending.map(row => row.key));
   const active = selection?.pending === pendingKeys ? selection.key : pending.length === 1 ? pending[0].key : null;
+  const activePending = pending.some(row => row.key === active) ? active : null;
+  useLayoutEffect(() => { onActiveChange?.(activePending); }, [activePending,onActiveChange]);
   return <section aria-label="Invoice verification" className="overflow-hidden rounded-xl border border-zinc-200 bg-white text-sm dark:border-zinc-800 dark:bg-zinc-900/60">
     <header className="space-y-1 px-4 py-3">
       <h3 className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Invoice verification</h3>

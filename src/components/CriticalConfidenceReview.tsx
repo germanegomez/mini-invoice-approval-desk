@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useCallback, type ReactNode } from "react";
 import type { CriticalConfidenceField, InvoiceDetail } from "@/types/invoice";
 import { reviewValueKey, valueLabel } from "@/lib/invoices/review-labels";
 import { ReviewRows } from "./ReviewRows";
@@ -21,10 +21,12 @@ function extractedValue(field: CriticalConfidenceField, currency: string | null)
   return (amount && currency ? currency + " " : "") + sign + grouped + (digits ? "," + digits : "");
 }
 
-export function CriticalConfidenceReview({ fields, invoice, fieldContent, alert }: {
+export function CriticalConfidenceReview({ fields, invoice, fieldContent, alert, onField }: {
   fields: CriticalConfidenceField[]; invoice: InvoiceDetail; alert?: string;
   fieldContent?: Map<string, { done: boolean; actions: ReactNode }>;
+  onField?(field: string | null): void;
 }) {
+  const clearField = useCallback(() => onField?.(null), [onField]);
   const groups = new Map<number, CriticalConfidenceField[]>();
   for (const field of fields) {
     const group = groups.get(field.position);
@@ -46,14 +48,16 @@ export function CriticalConfidenceReview({ fields, invoice, fieldContent, alert 
           <th scope="col">Field</th><th scope="col">Extracted value</th><th scope="col" className="w-20 text-right">Confidence</th>
         </tr></thead>
         <tbody>{entries.map(field => <Fragment key={field.path}><tr className="border-t border-zinc-200 dark:border-zinc-800">
-          <th scope="row" className="py-2 pr-1 font-medium">{fieldLabel(field)}</th>
+          <th scope="row" className="py-2 pr-1 font-medium">{onField && !fieldContent?.get(field.path)?.done
+            ? <button type="button" className="text-left focus-visible:outline-amber-500" onClick={() => onField(field.path)}>{fieldLabel(field)}</button>
+            : fieldLabel(field)}</th>
           <td className="break-words py-2 font-mono">{extractedValue(field, invoice.currency)}</td>
           <td className="text-right font-mono">{Number((field.score * 100).toFixed(10))}%</td>
-        </tr>{fieldContent?.has(field.path) && <tr><td colSpan={3} className="pb-3">
+        </tr>{fieldContent?.has(field.path) && <tr><td colSpan={3} className="pb-3" onFocusCapture={() => onField?.(field.path)}>
           {fieldContent.get(field.path)?.actions}
         </td></tr>}</Fragment>)}</tbody>
       </table>,
     };
   });
-  return <ReviewRows rows={rows} alert={alert} fieldCount={fields.filter(field => !fieldContent?.get(field.path)?.done).length}/>;
+  return <ReviewRows rows={rows} alert={alert} onActiveChange={clearField} fieldCount={fields.filter(field => !fieldContent?.get(field.path)?.done).length}/>;
 }
