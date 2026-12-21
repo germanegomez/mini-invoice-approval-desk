@@ -1,6 +1,7 @@
 import { availableActions, type PermissionRow } from "@/lib/tasks/available-actions";
 import { categorySql, tabCategories } from "./presentation";
 import { readInvoiceHistory } from "./history";
+import { processingLabel } from "./work-reasons";
 import { DISPLAY_CATEGORIES, SUPPLIER_TABS, type LegacyTab, type TabType, type ReviewPoint } from "@/types/invoice";
 import type { InvoiceReadScope } from "./scope";
 import { decodeInvoiceCursor, encodeInvoiceCursor } from "./cursor";
@@ -329,8 +330,8 @@ async function supplierPage(query: QueryExecutor, actor: string, filters: Invoic
   const parameters = [actor, filters.vendor, filters.currency, filters.issueDateFrom, filters.issueDateTo,
     filters.search, filters.processingStage, filters.preparationStatus, filters.reason, filters.tab,
     cursor?.updatedAt, cursor?.universalRawId, filters.limit + 1].map(value => value ?? null);
-  // The four badges and the page use the same authorized, filtered snapshot.
-  const rows = await query<HeaderRow & { counts: Record<TabType, number>; reason: string; points: ReviewPoint[] }>(`
+  // Counts and page rows use the same authorized, filtered snapshot.
+  const rows = await query<HeaderRow & { counts: Record<TabType, number>; reason: string; points: ReviewPoint[]; job_status: PostApprovalJob["status"] | null }>(`
     WITH work AS MATERIALIZED (
       SELECT * FROM portal.supplier_worklist_v1($1,$2,$3,$4,$5,$6,$7,$8)
       WHERE ($9::text IS NULL OR reason=$9)
@@ -345,6 +346,11 @@ async function supplierPage(query: QueryExecutor, actor: string, filters: Invoic
     )
     SELECT counts.counts, page.* FROM counts LEFT JOIN LATERAL (
       SELECT ${HEADER_COLUMNS}, k.reason,
+        CASE WHEN k.reason='post_approval' THEN (
+          SELECT j.status FROM portal.post_approval_jobs_v1 j
+          WHERE j.universal_raw_id=k.universal_raw_id AND j.extraction_revision=k.extraction_revision
+          ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+        ) END AS job_status,
         CASE WHEN k.reason='review_extraction' THEN (
           SELECT jsonb_agg(jsonb_build_object('key',field_key,'label',label) ORDER BY field_key)
           FROM portal.supplier_review_points_v1($1,i.universal_raw_id,i.extraction_revision)
@@ -358,6 +364,7 @@ async function supplierPage(query: QueryExecutor, actor: string, filters: Invoic
     counts: rows[0].counts,
     data: visible.slice(0, filters.limit).map(row => ({
       ...mapInvoiceSummary(row), workReason: row.reason, reviewPoints: row.points ?? [],
+      processingLabel: processingLabel(row.reason, row.processing_stage, row.job_status),
     })),
     nextCursor: last ? encodeInvoiceCursor({ updatedAt: last.cursor_updated_at, universalRawId: last.universal_raw_id }) : null,
   };
@@ -477,6 +484,7 @@ export async function getInvoiceDetail(
   const invoice = { ...mapInvoiceSummary(header), hasOriginal: header.has_original === true,
     issuerActivityStart: header.fecha_inicio_actividades ?? null,
     extractionReview: header.extraction_review ?? null, workReason: header.work_reason,
+    processingLabel: processingLabel(header.work_reason, header.processing_stage, continuation?.status),
     items: items.map(mapInvoiceItem), task, humanOutcome, continuation, history };
   const sourceAssignee = outcomeRow?.source_assignee;
   return { ...invoice, allowedActions: availableActions(invoice, actor, permissions, sourceAssignee == null ? null : String(sourceAssignee)) };

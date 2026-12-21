@@ -34,7 +34,7 @@ export const DISPLAY_CATEGORIES = ["PROCESSING", "NEEDS_REVIEW", "APPROVED", "RE
 export type DisplayCategory = (typeof DISPLAY_CATEGORIES)[number];
 export const INVOICE_TABS = ["processing", "needs_review", "approved_rejected"] as const;
 export type LegacyTab = (typeof INVOICE_TABS)[number];
-export const SUPPLIER_TABS = ["verification", "approval", "classification", "history"] as const;
+export const SUPPLIER_TABS = ["verification", "approval", "classification", "automatic", "history"] as const;
 export type TabType = (typeof SUPPLIER_TABS)[number];
 export interface ReviewPoint { key: string; label: string }
 
@@ -46,6 +46,7 @@ export interface CategoryStats {
 
 export interface InvoiceSummary {
   workReason?: string;
+  processingLabel?: string;
   reviewPoints?: ReviewPoint[];
   category: DisplayCategory;
   itemCount: number;

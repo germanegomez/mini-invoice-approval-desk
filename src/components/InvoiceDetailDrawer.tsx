@@ -98,7 +98,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
                   <SheetTitle className="text-sm sm:text-lg font-bold font-mono tracking-tight text-zinc-900 dark:text-white truncate">
                     {[invoice?.pointOfSale, invoice?.documentNumber].filter(Boolean).join("-") || "Invoice details"}
                   </SheetTitle>
-                  {invoice && <StatusBadge status={pendingApproval ? "PENDING_APPROVAL" : invoice.workReason === "await_document" ? "AWAITING_DOCUMENT" : invoice.category} size="sm" />}
+                  {invoice && <StatusBadge status={invoice.processingLabel ?? (pendingApproval ? "PENDING_APPROVAL" : invoice.workReason === "await_document" ? "AWAITING_DOCUMENT" : invoice.category)} size="sm" />}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   <span className="min-w-0 break-words font-medium text-zinc-700 dark:text-zinc-300">{invoice?.issuerName ?? "—"}</span>
@@ -135,7 +135,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
               invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged}
               onPlacement={(location, reason) => {
                 const tab = location.charAt(0).toUpperCase()+location.slice(1);
-                const message = location==="automatic" ? "En proceso · revalidación automática" : tab+" · "+(workReasons[reason] ?? reason);
+                const message = location==="automatic" ? "Processing · Automatic revalidation" : tab+" · "+(workReasons[reason] ?? reason);
                 setNotice({id:invoice.universalRawId,message});
               }}
               openOriginal={() => setPreviewFor(revisionKey)} />}

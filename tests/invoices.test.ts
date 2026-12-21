@@ -25,6 +25,7 @@ import {
   type InvoiceControllerDependencies,
 } from "../src/lib/invoices/controller";
 import { parseInvoiceFilters } from "../src/lib/invoices/validation";
+import { processingLabel } from "../src/lib/invoices/work-reasons";
 import type { InvoiceDetail, InvoiceStats, InvoiceSummary } from "../src/types/invoice";
 
 const headerRow = {
@@ -58,6 +59,26 @@ const headerRow = {
 };
 
 const summary = mapInvoiceSummary(headerRow);
+
+test("Processing uses automatic placement and reports the current job state independently of the legacy processing category", async () => {
+  const counts = { verification: 0, approval: 0, classification: 0, automatic: 1, history: 0 };
+  const {query, calls} = queuedQuery([[{...headerRow, category:"APPROVED", reason:"post_approval", job_status:"pending", counts}]]);
+  const filters = parseInvoiceFilters(new URLSearchParams({tab:"automatic",search:"00406-00000409",currency:"ARS"}));
+  const page = await listInvoices(query, invoiceIdsReadScope([41]), filters, "7");
+  assert.equal(page.counts?.automatic, 1);
+  assert.equal(page.data[0].processingLabel, "Queued");
+  assert.match(calls[0].text,/portal\.supplier_worklist_v1/);
+  assert.equal(calls[0].parameters[9],"automatic");
+  assert.equal(calls[0].parameters[5],"00406-00000409");
+  assert.equal(calls[0].parameters[2],"ARS");
+  assert.equal(processingLabel("post_approval","approved","claimed"),"In progress");
+  assert.equal(processingLabel("post_approval","approved","running"),"In progress");
+  assert.equal(processingLabel("retry","retry_wait","retryable"),"Retry scheduled");
+  assert.equal(processingLabel("review_extraction","requires_human_review"),undefined);
+  const legacy = queuedQuery([[]]);
+  await listInvoices(legacy.query, allInvoiceReadScope(), {tab:"processing",limit:10});
+  assert.doesNotMatch(legacy.calls[0].text,/portal\.supplier_worklist_v1/);
+});
 const detail: InvoiceDetail = {
   hasOriginal: false,
   ...summary, allowedActions: [], history: [], items: [], task: null, humanOutcome: null, continuation: null,

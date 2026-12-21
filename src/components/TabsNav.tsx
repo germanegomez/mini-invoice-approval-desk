@@ -1,6 +1,6 @@
 import React from "react";
 import { SUPPLIER_TABS, type TabType } from "@/types/invoice";
-import { History, AlertTriangle, CheckSquare, Layers } from "lucide-react";
+import { History, AlertTriangle, CheckSquare, Layers, Activity } from "lucide-react";
 
 interface TabsNavProps {
   currentTab: TabType;
@@ -9,9 +9,9 @@ interface TabsNavProps {
 }
 
 export function TabsNav({ currentTab, onTabChange, counts }: TabsNavProps) {
-  const icons = { verification: AlertTriangle, approval: CheckSquare, classification: Layers, history: History };
+  const icons = { verification: AlertTriangle, approval: CheckSquare, classification: Layers, automatic: Activity, history: History };
   const tabs = SUPPLIER_TABS.map(id => ({
-    id, label: id[0].toUpperCase() + id.slice(1), icon: icons[id],
+    id, label: id === "automatic" ? "Processing" : id[0].toUpperCase() + id.slice(1), icon: icons[id],
     count: counts?.[id], hasAlert: id === "verification" && Boolean(counts?.verification),
   }));
 

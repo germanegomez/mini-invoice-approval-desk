@@ -141,7 +141,7 @@ export function InvoiceTable({
                         {inv.reviewPoints?.length ? <>
                           <strong>{inv.reviewPoints.length} {inv.reviewPoints.length === 1 ? "pendiente" : "pendientes"}</strong>
                           <ul>{inv.reviewPoints.map(point => <li key={point.key}>{point.label}</li>)}</ul>
-                        </> : workReasons[inv.workReason] ?? "Revisión del comprobante"}
+                        </> : inv.processingLabel ?? workReasons[inv.workReason] ?? "Revisión del comprobante"}
                       </div>
                     ) : <><StatusBadge status={inv.category} size="sm" />{isDuplicate && <DuplicateBadge />}</>}
                   </div>
