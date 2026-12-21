@@ -1,11 +1,7 @@
+import { Fragment, type ReactNode } from "react";
 import type { CriticalConfidenceField, InvoiceDetail } from "@/types/invoice";
 import { reviewValueKey, valueLabel } from "@/lib/invoices/review-labels";
 import { ReviewRows } from "./ReviewRows";
-
-export function confidenceDecisionKey(field: CriticalConfidenceField) {
-  if (field.position === 0) return reviewValueKey(field.path);
-  return `Renglón ${field.line ?? field.position} · ${field.path.split("/").at(-1)}`;
-}
 
 function fieldLabel(field: CriticalConfidenceField) {
   if (field.position === 0) return valueLabel(reviewValueKey(field.path));
@@ -25,7 +21,10 @@ function extractedValue(field: CriticalConfidenceField, currency: string | null)
   return (amount && currency ? currency + " " : "") + sign + grouped + (digits ? "," + digits : "");
 }
 
-export function CriticalConfidenceReview({ fields, invoice }: { fields: CriticalConfidenceField[]; invoice: InvoiceDetail }) {
+export function CriticalConfidenceReview({ fields, invoice, fieldContent, alert }: {
+  fields: CriticalConfidenceField[]; invoice: InvoiceDetail; alert?: string;
+  fieldContent?: Map<string, { done: boolean; actions: ReactNode }>;
+}) {
   const groups = new Map<number, CriticalConfidenceField[]>();
   for (const field of fields) {
     const group = groups.get(field.position);
@@ -38,20 +37,23 @@ export function CriticalConfidenceReview({ fields, invoice }: { fields: Critical
     const quantity = entries.find(entry => entry.path.endsWith("/cantidad"));
     const subtitle = position === 0 ? [invoice.pointOfSale, invoice.documentNumber].filter(Boolean).join("-")
       : [description?.value, quantity && "Qty " + extractedValue(quantity, null)].filter(Boolean).join(" · ");
+    const pending = entries.filter(field => !fieldContent?.get(field.path)?.done).length;
     return {
-      key: String(position), label: position === 0 ? "Invoice header" : "Line " + lineNumber, subtitle,
-      status: entries.length + " pending",
+      done: pending === 0, key: String(position), label: position === 0 ? "Invoice header" : "Line " + lineNumber, subtitle,
+      status: pending ? pending + " pending" : "Complete",
       content: <table className="w-full table-fixed text-left text-xs">
         <thead className="text-zinc-500 dark:text-zinc-400"><tr>
           <th scope="col">Field</th><th scope="col">Extracted value</th><th scope="col" className="w-20 text-right">Confidence</th>
         </tr></thead>
-        <tbody>{entries.map(field => <tr key={field.path} className="border-t border-zinc-200 dark:border-zinc-800">
+        <tbody>{entries.map(field => <Fragment key={field.path}><tr className="border-t border-zinc-200 dark:border-zinc-800">
           <th scope="row" className="py-2 pr-1 font-medium">{fieldLabel(field)}</th>
           <td className="break-words py-2 font-mono">{extractedValue(field, invoice.currency)}</td>
           <td className="text-right font-mono">{Number((field.score * 100).toFixed(10))}%</td>
-        </tr>)}</tbody>
+        </tr>{fieldContent?.has(field.path) && <tr><td colSpan={3} className="pb-3">
+          {fieldContent.get(field.path)?.actions}
+        </td></tr>}</Fragment>)}</tbody>
       </table>,
     };
   });
-  return <ReviewRows rows={rows} fieldCount={fields.length}/>;
+  return <ReviewRows rows={rows} alert={alert} fieldCount={fields.filter(field => !fieldContent?.get(field.path)?.done).length}/>;
 }

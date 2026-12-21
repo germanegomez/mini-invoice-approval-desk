@@ -103,7 +103,7 @@ export interface SupplierFieldPoint {
   field_key: string;
   label: string;
   read_value: string | number | Record<string, string | null> | null;
-  state: "pending" | "match" | "correct" | "absent" | "illegible";
+  state: "pending" | "difference" | "propose" | "regularize" | "match" | "correct" | "absent" | "illegible";
   absent_allowed: boolean | null;
 }
 
@@ -116,6 +116,8 @@ export interface CriticalConfidenceField {
 }
 
 export interface ExtractionReview {
+  fieldAccounting?: boolean;
+  fieldActivity?: Record<string, { actor: string; at: string; reportedReason: string | null; proposal: SupplierFieldPoint["read_value"] }> | null;
   criticalFields?: CriticalConfidenceField[] | null;
   caseId: string;
   revision: number;

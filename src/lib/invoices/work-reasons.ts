@@ -1,6 +1,8 @@
 import type { PostApprovalJobStatus, ProcessingStage } from "@/types/invoice";
 
 export const workReasons: Record<string, string> = {
+  field_accounting: "Field difference · Accounting",
+  field_correction: "Field difference · Correction",
   review_extraction: "Review invoice extraction",
   possible_duplicate: "Compare possible duplicate",
   intervention: "Review processing error",
