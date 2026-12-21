@@ -119,7 +119,7 @@ export interface ExtractionReview {
   locations?: {
     revision: number;
     fileHash: string;
-    fields: Record<string, { precision: "exact" | "block" | "page"; page: number; bounds?: readonly number[] }>;
+    fields: Record<string, { precision: "exact" | "block" | "page"; page: number; printedPage?: number; fileHash?: string; bounds?: readonly number[] }>;
   } | null;
   fieldAccounting?: boolean;
   fieldActivity?: Record<string, { actor: string; at: string; reportedReason: string | null; proposal: SupplierFieldPoint["read_value"] }> | null;

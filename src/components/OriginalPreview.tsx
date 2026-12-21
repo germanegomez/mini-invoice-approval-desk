@@ -8,6 +8,7 @@ export interface OriginalPage {
   src: string;
   fileHash: string;
   page: number;
+  printedPage?: number;
 }
 
 export interface FieldLocation {
@@ -39,7 +40,7 @@ function LoadedPage({ page, selection, fallback }: {
     <div className="relative">
       {/* Keep the highlight and the original on the same unpadded page surface. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={page.src} alt={`Original invoice, page ${page.page}`} className="block h-auto w-full"
+      <img src={page.src} alt={`Original invoice, page ${page.printedPage ?? page.page}`} className="block h-auto w-full"
         onLoad={() => setLoad("loaded")} onError={() => setLoad("error")} />
       {verified && <span ref={marker} aria-hidden="true" data-original-highlight=""
         className="pointer-events-none absolute bg-red-600/25"
@@ -113,7 +114,7 @@ export function OriginalPreview({ url, close, page, selection }: {
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeButton.current?.focus(); }, []);
-  const drive = <iframe title="Original invoice in Google Drive" src={url + "?preview=1"} referrerPolicy="no-referrer"
+  const drive = <iframe title="Original invoice in Google Drive" src={url + (url.includes("?") ? "&" : "?") + "preview=1"} referrerPolicy="no-referrer"
     className="min-h-0 w-full flex-1 border-0 bg-zinc-100 dark:bg-zinc-800" />;
   return <section aria-label="Original preview" className="absolute inset-0 z-10 flex min-h-0 flex-col bg-white dark:bg-zinc-950 md:static md:w-[52%] md:border-r border-zinc-200 dark:border-zinc-800">
     <div className={`flex items-center gap-3 p-3 text-sm ${rowBorder}`}>
