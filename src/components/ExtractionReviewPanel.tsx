@@ -4,6 +4,7 @@ import { formatDate } from "@/lib/utils";
 import { useRef, useState } from "react";
 import type { ExtractionReview, InvoiceDetail } from "@/types/invoice";
 import type { ExtractionDecisionInput } from "@/lib/tasks/contracts";
+import { CriticalConfidenceReview, confidenceDecisionKey } from "./CriticalConfidenceReview";
 import { ReviewRows } from "./ReviewRows";
 import { secondaryButton } from "./BulkClassification";
 import { fieldName, reviewValueKey, valueLabel } from "@/lib/invoices/review-labels";
@@ -38,17 +39,31 @@ export function ExtractionReviewPanel(props: ReviewProps) {
     if (key && !identified.has(key) && (key in review.values || path === review.sourceField || valueLabel(key) !== key))
       identified.set(key, valueLabel(key));
   }
-  if (!identified.size) identified.set("", "Document review");
-  return <ReviewRows rows={Array.from(identified, ([key, label]) => ({
-    key, label, content: <CaseActions {...props} initialField={key} busy={busy} setBusy={setBusy}/>,
-  }))}/>;
+  const critical = review.current && !review.referral ? review.criticalFields : null;
+  if (critical?.length) identified.delete("");
+  else if (!identified.size) identified.set("", "Document review");
+
+  return <>
+    {critical?.length ? <>
+      <CriticalConfidenceReview fields={critical} invoice={props.invoice}/>
+      {review.canDecide && !identified.size && <details className="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+        <summary className="cursor-pointer font-semibold">Record review outcome</summary>
+        <div className="mt-3"><CaseActions {...props} initialField="" busy={busy} setBusy={setBusy}
+          confidenceKeys={critical.map(confidenceDecisionKey)}/></div>
+      </details>}
+    </> : null}
+    {identified.size > 0 && <ReviewRows rows={Array.from(identified, ([key, label]) => ({
+      key, label, content: <CaseActions {...props} initialField={key} busy={busy} setBusy={setBusy}/>,
+    }))}/>}
+  </>;
 }
 
-function CaseActions({ invoice, review, guard, onChanged, initialField, busy, setBusy }: ReviewProps & {
-  initialField: string; busy: boolean; setBusy(value: boolean): void;
+function CaseActions({ invoice, review, guard, onChanged, initialField, busy, setBusy, confidenceKeys }: ReviewProps & {
+  initialField: string; busy: boolean; setBusy(value: boolean): void; confidenceKeys?: string[];
 }) {
-  const fields = Array.from(new Set([...Object.keys(review.values), ...Object.keys(review.proposals ?? {}),
+  const fields = confidenceKeys ?? Array.from(new Set([...Object.keys(review.values), ...Object.keys(review.proposals ?? {}),
     ...(review.sourceField ? [review.sourceField] : [])]));
+  const [outcome, setOutcome] = useState<"match" | "difference" | null>(null);
   const [field, setField] = useState(fields.includes(initialField) ? initialField : "");
   const [other, setOther] = useState("");
   const [linkSource, setLinkSource] = useState(false);
@@ -103,36 +118,66 @@ function CaseActions({ invoice, review, guard, onChanged, initialField, busy, se
     finally { setBusy(false); }
   }
   const actionable = review.canDecide && review.current && review.status === "pending" && !review.referral;
+  const documentReview = !initialField && !review.referral;
+  const lowConfidence = review.warnings.some(warning =>
+    typeof warning === "string" && warning.split(",").some(code => code.trim() === "confidence_below_auto_approval"));
+  const chooseField = documentReview ? actionable && outcome !== null
+    : Boolean(review.referral) || (actionable && !fields.includes(initialField));
+  const showMatch = !documentReview || outcome === "match";
+  const showDifference = !documentReview || outcome === "difference";
+  function chooseOutcome(next: "match" | "difference") {
+    if (next === outcome) return;
+    setOutcome(next);
+    setField("");
+    setOther("");
+    setReason("");
+    setApprove(false);
+    setError("");
+  }
   return <div className="space-y-3">
     {review.referral ? <p role="status">{review.referral === "correction"
       ? "Referred for correction. Posting is on hold." : "Referred to Accounting for regularization."}</p>
       : !review.current ? <p>This review belongs to an earlier revision.</p>
-      : <p>{review.posted ? "Compare the posted invoice with the original." : "Compare the extracted invoice with the original."} Select the field you checked.</p>}
-    <label className="block">Field to verify
+      : confidenceKeys ? <p>Compare all flagged fields before closing the review. If a value differs, report the affected field.</p>
+      : documentReview ? <>
+        <p className="font-semibold">{lowConfidence
+          ? "Extraction confidence was too low for automatic approval."
+          : "The extraction flagged the document for a manual check."}</p>
+        <p>No specific field was flagged. Open the original and compare it with the {review.posted ? "posted" : "extracted"} invoice.</p>
+      </> : <p>{review.posted ? "Compare the posted invoice with the original." : "Compare the extracted invoice with the original."}</p>}
+    {documentReview && actionable && <div className="flex flex-wrap gap-2" role="group" aria-label="Review outcome">
+      <button type="button" className={secondaryButton} disabled={busy} aria-pressed={outcome === "match"}
+        onClick={() => chooseOutcome("match")}>{confidenceKeys ? "All flagged values match" : "Record a matching value"}</button>
+      <button type="button" className={secondaryButton} disabled={busy} aria-pressed={outcome === "difference"}
+        onClick={() => chooseOutcome("difference")}>I found a difference</button>
+    </div>}
+    {chooseField && <label className="block">{documentReview
+      ? outcome === "match" ? (confidenceKeys ? "Checked field to record in the audit history" : "Which field did you check against the original?") : "Which field differs from the original?"
+      : "Field to verify"}
       <select className={inputStyle} value={field} onChange={e => {
         setField(e.target.value);
         setLinkSource(false);
         setValue("");
       }}>
         <option value="">Select a field</option>
-        {fields.map(key => <option key={key} value={key}>{valueLabel(key)}</option>)}
-        <option value="other">Other field</option>
+        {fields.filter(key => !confidenceKeys || outcome !== "match" || Object.hasOwn(review.values, key)).map(key => <option key={key} value={key}>{valueLabel(key)}</option>)}
+        {!confidenceKeys && (!documentReview || showDifference) && <option value="other">Other field</option>}
       </select>
-    </label>
+    </label>}
     {field === "other" && <label className="block">Field name <input maxLength={160} value={other}
       onChange={e => setOther(e.target.value)} className={inputStyle} /></label>}
     {field && field !== "other" && <p>{review.posted ? "Posted value" : "Extracted value"} · <strong>{displayValue(field, review.values[field])}</strong></p>}
-    {actionable && <fieldset disabled={busy} className="space-y-2">
-      <label className="block">Reason for the difference <textarea maxLength={1000} value={reason}
-        onChange={e => setReason(e.target.value)} className={inputStyle} /></label>
-      {!review.posted && invoice.task && invoice.allowedActions.includes("stage.approve") && <label className="block">
+    {actionable && (!documentReview || outcome) && <fieldset disabled={busy} className="space-y-2">
+      {showDifference && <label className="block">Reason for the difference <textarea maxLength={1000} value={reason}
+        onChange={e => setReason(e.target.value)} className={inputStyle} /></label>}
+      {showMatch && !review.posted && invoice.task && invoice.allowedActions.includes("stage.approve") && <label className="block">
         <input type="checkbox" checked={approve} onChange={e => setApprove(e.target.checked)} /> Also approve this stage if the value matches
       </label>}
       <div className="flex flex-wrap gap-2">
-        <button disabled={!field || field === "other"} className={secondaryButton}
-          onClick={() => guard(() => { void send("match"); })}>Value matches · close review</button>
-        <button disabled={!selected || !reason.trim()} className={secondaryButton}
-          onClick={() => guard(() => { void send("difference"); })}>Report a difference</button>
+        {showMatch && <button disabled={!field || field === "other"} className={secondaryButton}
+          onClick={() => guard(() => { void send("match"); })}>{confidenceKeys ? "Confirm all and close review" : "Value matches · close review"}</button>}
+        {showDifference && <button disabled={!selected || !reason.trim()} className={secondaryButton}
+          onClick={() => guard(() => { void send("difference"); })}>Report a difference</button>}
       </div>
     </fieldset>}
     {error && <p role="alert" className="text-rose-700 dark:text-rose-400">{error}</p>}

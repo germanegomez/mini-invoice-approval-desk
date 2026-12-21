@@ -3,6 +3,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { workReasons } from "@/lib/invoices/work-reasons";
 import { ExtractionReviewPanel } from "./ExtractionReviewPanel";
+import { CriticalConfidenceReview } from "./CriticalConfidenceReview";
 import { SupplierFieldReview } from "./SupplierFieldReview";
 import { OriginalPreview } from "./OriginalPreview";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -48,7 +49,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
   const pendingApproval = ["send_to_sector", "sector_approval", "direction_approval"].includes(source?.workReason ?? "");
   const fields = review?.current && !review.posted && !review.referral && review.status === "pending" &&
     review.points?.some(p => p.field_key !== "document") ? review.points : null;
-  const preview = Boolean(revisionKey && (previewFor === revisionKey || (desktop && fields && hiddenFor !== revisionKey)));
+  const preview = Boolean(revisionKey && (previewFor === revisionKey || (desktop && (fields || (review?.current && !review.referral && review.status === "pending" && review.criticalFields?.length)) && hiddenFor !== revisionKey)));
   function closePreview() {
     setHiddenFor(revisionKey);
     setPreviewFor(null);
@@ -130,6 +131,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
           }} className={`${preview ? "hidden md:block" : ""} min-w-0 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-3.5 sm:py-6 space-y-4 sm:space-y-6`}>
             {invoice.processingStage === "linked_duplicate" && <DuplicateBadge />}
             {notice?.id===invoice.universalRawId && <p role="status" className="rounded-lg border p-3 text-sm font-semibold">{notice.message}</p>}
+            {fields && review?.criticalFields?.length ? <CriticalConfidenceReview fields={review.criticalFields} invoice={invoice}/> : null}
             {fields && review && <SupplierFieldReview key={fields[0].case_instance+"-"+review.revision}
               invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged}
               onPlacement={(location, reason) => {
