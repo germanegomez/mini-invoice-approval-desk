@@ -3,6 +3,10 @@ import type { QueryExecutor } from "./repository";
 import type { InvoiceReadScope } from "./scope";
 
 const titles = new Map(Object.entries({
+  "extraction.field.match": "Campo confirmado en el original",
+  "extraction.field.correct": "Valor del campo corregido",
+  "extraction.field.absent": "Ausencia del campo registrada",
+  "extraction.field.illegible": "Campo ilegible · pendiente",
   "extraction.match": "Revisión técnica · Dato verificado",
   "extraction.difference": "Revisión técnica · Diferencia derivada",
   "extraction.propose": "Corrección propuesta",
@@ -96,13 +100,14 @@ export async function readInvoiceHistory(
        WHERE a.action = 'task.revision_obsolete' AND a.result = 'success'
       UNION ALL
       SELECT 5, a.id, a.occurred_at, a.actor_user_id, a.action, NULL, a.new_values->>'revision',
-             concat_ws(' · ', a.new_values->>'case', a.new_values->>'field',
+             concat_ws(' · ', a.new_values->>'case', COALESCE(a.new_values->>'label',a.new_values->>'field'),
                NULLIF(a.new_values->>'difference', a.new_values->>'field'),
                a.new_values->>'previous', a.new_values->>'value', a.reason), NULL, NULL, false,
              CASE WHEN a.action='extraction.link_supplier' THEN a.new_values->>'value' END
         FROM selected s
         JOIN portal.audit_events a ON a.resource_type='wf05_invoice' AND a.resource_id=s.id::text
-       WHERE a.action IN ('extraction.match','extraction.difference','extraction.propose','extraction.confirm',
+       WHERE a.action IN ('extraction.field.match','extraction.field.correct','extraction.field.absent','extraction.field.illegible',
+                          'extraction.match','extraction.difference','extraction.propose','extraction.confirm',
                           'extraction.report_field','extraction.validate','extraction.request_copy',
                           'extraction.request_supplier','extraction.link_supplier','extraction.regularize') AND a.result='success'
     )
