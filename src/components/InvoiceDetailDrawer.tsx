@@ -57,6 +57,11 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
     ["pending","illegible","difference","propose","absent"].includes(p.state) && !(p.state === "absent" && p.absent_allowed)) ? picked.field : null;
   const index = review?.locations?.revision === source?.extractionRevision ? review?.locations : null;
   const selection = current ? {fileHash:index?.fileHash,location:index?.fields[current]} : undefined;
+  const positioned = current && index && selection?.location && originalUrl ? {
+    fileHash:index.fileHash, page:selection.location.page,
+    src:originalUrl+"/page?"+new URLSearchParams({revision:String(index.revision),field:current,
+      sha256:index.fileHash,page:String(selection.location.page)}),
+  } : undefined;
   const preview = Boolean(revisionKey && (previewFor === revisionKey || (desktop && (fields || (review?.current && !review.referral && review.status === "pending" && review.criticalFields?.length)) && hiddenFor !== revisionKey)));
   function closePreview() {
     setHiddenFor(revisionKey);
@@ -131,7 +136,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
             </> : <span role="status">Original unavailable</span>}
           </div>}
           <div className="flex min-h-0 flex-1">
-          {preview && originalUrl && <OriginalPreview key={revisionKey} url={originalUrl} selection={selection} close={closePreview}/>}
+          {preview && originalUrl && <OriginalPreview key={revisionKey} url={originalUrl} page={positioned} selection={selection} close={closePreview}/>}
 
           {!invoice && <p role="status" className="p-4 text-sm text-zinc-500">{isLoading ? "Loading invoice details..." : "Unable to load invoice details."}</p>}
           {invoice && <div key="detail" onFocusCapture={event => {

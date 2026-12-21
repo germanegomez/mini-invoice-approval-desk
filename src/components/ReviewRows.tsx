@@ -46,6 +46,7 @@ export function ReviewRows({ rows, alert, fieldCount, onActiveChange }: {
             <Chevron size={14} aria-hidden="true" className="shrink-0 text-zinc-500"/>
           </button>
           <div hidden={!expanded} id={id+"-panel-"+i} aria-labelledby={id+"-toggle-"+i}
+            onFocusCapture={() => onActiveChange?.(row.done ? null : row.key)}
             className="space-y-3 border-t border-zinc-200 bg-zinc-50 p-4 text-xs leading-relaxed text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-300">{row.content}</div>
         </li>;
       })}

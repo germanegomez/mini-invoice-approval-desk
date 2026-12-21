@@ -21,7 +21,7 @@ export interface SelectedLocation {
   location?: FieldLocation;
 }
 
-function VerifiedPage({ page, selection, fallback }: {
+function LoadedPage({ page, selection, fallback }: {
   page: OriginalPage; selection?: SelectedLocation; fallback: React.ReactNode;
 }) {
   const [load, setLoad] = useState<"loading" | "loaded" | "error">("loading");
@@ -52,6 +52,62 @@ function VerifiedPage({ page, selection, fallback }: {
   </div>;
 }
 
+function VerifiedPage(props: {page: OriginalPage; selection?: SelectedLocation; fallback: React.ReactNode}) {
+  const {page, selection, fallback} = props;
+  const [result, setResult] = useState<string | "denied" | "fallback" | null>(null);
+  useEffect(() => {
+    let active = true;
+    let attempt: AbortController | undefined;
+    let displayed: string | undefined;
+    async function recheck() {
+      attempt?.abort();
+      const current = new AbortController();
+      attempt = current;
+      setResult(null);
+      if (displayed) URL.revokeObjectURL(displayed);
+      displayed = undefined;
+      if (document.hidden) return;
+      try {
+        const response = await fetch(page.src,{credentials:"same-origin",cache:"no-store",redirect:"error",signal:current.signal});
+        if (!active || current.signal.aborted) return;
+        if (!response.ok) {
+          setResult([401,403,404].includes(response.status) ? "denied" : "fallback");
+          return;
+        }
+        if (response.headers.get("Content-Type") !== "image/png" ||
+            response.headers.get("X-Original-SHA256") !== page.fileHash ||
+            response.headers.get("X-Original-Page") !== String(page.page)) {
+          setResult("fallback");
+          return;
+        }
+        const image = await response.blob();
+        if (!active || current.signal.aborted) return;
+        displayed = URL.createObjectURL(image);
+        setResult(displayed);
+      } catch {
+        if (active && !current.signal.aborted) setResult("fallback");
+      }
+    }
+    void recheck();
+    const timer = window.setInterval(recheck,30000);
+    window.addEventListener("focus",recheck);
+    window.addEventListener("pageshow",recheck);
+    document.addEventListener("visibilitychange",recheck);
+    return () => {
+      active = false;
+      attempt?.abort();
+      if (displayed) URL.revokeObjectURL(displayed);
+      clearInterval(timer);
+      window.removeEventListener("focus",recheck);
+      window.removeEventListener("pageshow",recheck);
+      document.removeEventListener("visibilitychange",recheck);
+    };
+  }, [page.src,page.fileHash,page.page]);
+  if (result === "denied") return <p role="status" className="p-3 text-xs text-zinc-500">Original unavailable</p>;
+  if (result === "fallback") return fallback;
+  return result ? <LoadedPage key={result} page={{...page,src:result}} selection={selection} fallback={fallback}/> : null;
+}
+
 export function OriginalPreview({ url, close, page, selection }: {
   url: string; close(): void; page?: OriginalPage; selection?: SelectedLocation;
 }) {
@@ -67,6 +123,8 @@ export function OriginalPreview({ url, close, page, selection }: {
     </div>
     {selection && !page && <p role="status" className={`px-3 py-2 text-xs text-zinc-600 dark:text-zinc-300 ${rowBorder}`}>Location unverified</p>}
     {page ? <VerifiedPage key={JSON.stringify([url,page.fileHash,page.page,page.src])}
-      page={page} selection={selection} fallback={drive} /> : drive}
+      page={page} selection={selection} fallback={<>
+        <p role="status" className={`px-3 py-2 text-xs text-zinc-600 dark:text-zinc-300 ${rowBorder}`}>Location unverified</p>
+        {drive}</>} /> : drive}
   </section>;
 }

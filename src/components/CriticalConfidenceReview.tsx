@@ -49,7 +49,8 @@ export function CriticalConfidenceReview({ fields, invoice, fieldContent, alert,
         </tr></thead>
         <tbody>{entries.map(field => <Fragment key={field.path}><tr className="border-t border-zinc-200 dark:border-zinc-800">
           <th scope="row" className="py-2 pr-1 font-medium">{onField && !fieldContent?.get(field.path)?.done
-            ? <button type="button" className="text-left focus-visible:outline-amber-500" onClick={() => onField(field.path)}>{fieldLabel(field)}</button>
+            ? <button type="button" className="text-left focus-visible:outline-amber-500"
+                onFocus={() => onField(field.path)} onClick={() => onField(field.path)}>{fieldLabel(field)}</button>
             : fieldLabel(field)}</th>
           <td className="break-words py-2 font-mono">{extractedValue(field, invoice.currency)}</td>
           <td className="text-right font-mono">{Number((field.score * 100).toFixed(10))}%</td>
