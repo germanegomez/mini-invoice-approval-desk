@@ -70,6 +70,8 @@ export function getStatusConfig(status: string) {
         bg: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
         dot: "bg-emerald-400",
       };
+    case "PENDING_APPROVAL":
+    case "AWAITING_DOCUMENT":
     case "NEEDS_REVIEW":
     case "requires_human_review":
     case "awaiting_classification":
