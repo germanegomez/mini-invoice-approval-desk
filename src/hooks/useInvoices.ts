@@ -54,7 +54,7 @@ export function useInvoicesQuery(filters: InvoiceQueryFilters, enabled = true) {
   const client = useQueryClient();
   const list = useQuery({ ...invoiceListOptions(filters), enabled });
   useEffect(() => {
-    void client.prefetchQuery(invoiceListOptions({ tab: "needs_review" }));
+    void client.prefetchQuery(invoiceListOptions({ tab: "approval" }));
   }, [client]);
   return list;
 }

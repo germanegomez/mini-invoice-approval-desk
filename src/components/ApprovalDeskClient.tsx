@@ -13,12 +13,12 @@ import { InvoiceTable } from "./InvoiceTable";
 import { InvoiceDetailDrawer } from "./InvoiceDetailDrawer";
 import { useInvoiceDetailQuery, useInvoicesQuery } from "@/hooks/useInvoices";
 import { formatDateTime } from "@/lib/utils";
-import type { TabType, DisplayCategory } from "@/types/invoice";
+import type { TabType } from "@/types/invoice";
 
 const emptyFilters: FilterState = { processingStage: "", preparationStatus: "", currency: "", issueDateFrom: "", issueDateTo: "" };
 
 export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null, metricsEnabled = false }: { metricsEnabled?: boolean; weeklyReport?: boolean; initialInvoice?: number | null }) {
-  const [tab, setTab] = useState<TabType>("processing");
+  const [tab, setTab] = useState<TabType>("verification");
   const [search, setSearch] = useState("");
   const [settledSearch, setSettledSearch] = useState("");
   const waitingForSearch = search !== "" && search !== settledSearch;
@@ -50,8 +50,7 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
   else if (loading) status = "Loading invoices…";
   else if (list.isFetching) status = "Updating invoices…";
   else if (rows.length === 0) status = "No invoices found.";
-  const counts: Record<DisplayCategory, number> = { PROCESSING: 0, NEEDS_REVIEW: 0, APPROVED: 0, REJECTED: 0 };
-  for (const group of groups ?? []) counts[group.code] = group.count;
+  const counts = data?.counts;
   const next = data?.nextCursor;
   function resetPage(update: () => void) { update(); setPages([]); }
   return (
@@ -64,10 +63,10 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
           <KPIBar stats={groups} />
         </section>
         <div className="space-y-2.5 sm:space-y-4 pt-1 sm:pt-2 w-full">
-          <TabsNav currentTab={tab} counts={data ? counts : undefined} onTabChange={value => { if (value !== tab || pages.length) { begin(value === tab ? "page" : "tab"); resetPage(() => setTab(value)); } }} />
+          <TabsNav currentTab={tab} counts={counts} onTabChange={value => { if (value !== tab || pages.length) { begin(value === tab ? "page" : "tab"); resetPage(() => setTab(value)); } }} />
           <FilterBar search={search} onSearchChange={value => { begin("search"); resetPage(() => setSearch(value)); }}
             selectedVendor={vendor ? "vendor:" + vendor : "ALL"} onVendorChange={value => { begin("vendor"); resetPage(() => setVendor(value === "ALL" ? "" : value.slice(7))); }}
-            vendors={data?.filterOptions.vendors} totalResults={data?.data.length} />
+            vendors={data?.filterOptions.vendors} totalResults={counts?.[tab]} />
           <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-mono text-zinc-500">
             <span role="status" aria-atomic="true">{status}</span>
             <span>{data && formatDateTime(data.lastUpdatedAt)}</span>

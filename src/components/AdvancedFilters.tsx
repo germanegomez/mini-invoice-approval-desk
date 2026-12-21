@@ -2,7 +2,10 @@
 
 import type { FilterOptions, PreparationStatus, ProcessingStage } from "@/types/invoice";
 
+import { workReasons } from "@/lib/invoices/work-reasons";
+
 export interface FilterState {
+  reason?: string;
   processingStage: ProcessingStage | "";
   preparationStatus: PreparationStatus | "";
   currency: string;
@@ -24,6 +27,11 @@ export function AdvancedFilters({ value, options, onChange }: AdvancedFiltersPro
   return (
     <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 sm:p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
       <div className="grid gap-2 md:grid-cols-3">
+        <select aria-label="Motivo o resultado" className={selectClass} value={value.reason ?? ""}
+          onChange={event => update("reason", event.target.value)}>
+          <option value="">Todos los motivos y resultados</option>
+          {Object.entries(workReasons).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+        </select>
         <select
           aria-label="Estado de procesamiento"
           className={selectClass}

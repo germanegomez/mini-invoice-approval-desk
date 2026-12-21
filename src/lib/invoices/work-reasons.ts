@@ -1,0 +1,17 @@
+export const workReasons: Record<string, string> = {
+  review_extraction: "Revisión del comprobante",
+  possible_duplicate: "Comparar posible duplicado",
+  intervention: "Revisar error de procesamiento",
+  conflicting_signals: "Revisar estados incompatibles",
+  send_to_sector: "Enviar al sector",
+  sector_approval: "Pendiente del sector",
+  direction_approval: "Pendiente de Dirección",
+  await_document: "Esperar documento solicitado",
+  classify_items: "Imputar renglones",
+  enqueue_continuation: "Encolar continuación contable",
+  processed: "Procesado",
+  linked_duplicate: "Duplicado vinculado",
+  rejected_final: "Rechazo definitivo",
+  cancelled_internal: "Cancelado internamente",
+  exception_closed: "Excepción cerrada",
+};
