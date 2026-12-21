@@ -6,7 +6,7 @@ export const extractionDecisionSchema = z.object({
   caseId: z.string().min(1).max(255),
   expectedRevision: z.number().int().positive(),
   decision_id: idempotencyKeySchema,
-  decision: z.enum(["field_match", "field_correct", "field_absent", "field_illegible", "match", "difference", "report_field", "propose", "confirm", "request_copy", "request_supplier", "link_supplier", "regularize"]),
+  decision: z.enum(["field_match", "field_correct", "field_absent", "field_illegible", "field_difference", "field_propose", "field_regularize", "match", "difference", "report_field", "propose", "confirm", "request_copy", "request_supplier", "link_supplier", "regularize"]),
   value: z.string().trim().min(1).max(1000).optional(),
   field: z.string().trim().min(1).max(160),
   difference: z.string().trim().min(1).max(160).optional(),
@@ -14,7 +14,8 @@ export const extractionDecisionSchema = z.object({
   approvalTask: z.number().int().positive().optional(),
 }).strict().refine(input => !input.difference || input.decision === "propose" || input.decision === "confirm")
   .refine(input => (input.decision.startsWith("field_") && !input.approvalTask) || input.decision === "match" || (input.reason && !input.approvalTask))
-  .refine(input => ["field_correct", "propose", "confirm", "link_supplier", "regularize"].includes(input.decision) ? Boolean(input.value) : input.value === undefined);
+  .refine(input => !["field_difference", "field_regularize"].includes(input.decision) || Boolean(input.reason))
+  .refine(input => ["field_correct", "field_propose", "field_regularize", "propose", "confirm", "link_supplier", "regularize"].includes(input.decision) ? Boolean(input.value) : input.value === undefined);
 export type ExtractionDecisionInput = z.infer<typeof extractionDecisionSchema>;
 
 export const taskActionSchema = z.object({

@@ -57,12 +57,12 @@ test("accounting and correction referrals keep their own decisions", () => {
 test("the single outstanding supplier field opens even with another completed field", () => {
   const point: SupplierFieldPoint = { field_key: "/items/0/precio_unitario", label: "Precio unitario · renglón 1",
     read_value: "200", case_instance: "test", state: "match", can_answer: true, absent_allowed: null, price_source: null };
-  const html = renderToStaticMarkup(createElement(SupplierFieldReview, { ...shared, review,
+  const html = renderToStaticMarkup(createElement(SupplierFieldReview, { ...shared, review: { ...review, posted: false },
     points: [point, { ...point, field_key: "/subtotales_iva", label: "Desglose de IVA", state: "pending" }],
     openOriginal: () => {}, onPlacement: () => {} }));
   assert.match(html, /aria-expanded="false"[^>]*>[\s\S]*?Unit price \(line 1\)/);
   assert.match(html, /aria-expanded="true"[^>]*>[\s\S]*?VAT breakdown/);
-  assert.match(html, /Confirm value/);
+  assert.match(html, /Matches/);
   assert.match(html, /Correct value/);
 });
 
@@ -75,8 +75,28 @@ test("confidence reviews group extracted values in header and printed line order
   const html = renderCase({ criticalFields });
   assert.match(html, /3<\/span> fields to verify/);
   assert.equal(html.match(/aria-expanded="false"/g)?.length, 2);
-  for (const text of ["Invoice header", "Line 3", "00000007", "94.9%", "Synthetic label", "123,4521", "2 pending", "Record review outcome"])
+  for (const text of ["Invoice header", "Line 3", "00000007", "94.9%", "Synthetic label", "123,4521", "2 pending"])
     assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /Document review|Other field|<select/);
   assert.doesNotMatch(renderCase({ criticalFields, canDecide: false }), /Record review outcome/);
+});
+
+test("critical fields expose independent decisions and keep reported differences visible", () => {
+  const keys = ["/items/0/cantidad", "/items/0/precio_unitario", "/items/0/subtotal"];
+  const states = ["match", "difference", "pending"] as const;
+  const points = keys.map((field_key,i) => ({ field_key, label: field_key, read_value: "10", case_instance: "test",
+    state: states[i], can_answer: true, absent_allowed: null, price_source: null }));
+  for (const posted of [true, false]) {
+    const html = renderToStaticMarkup(createElement(SupplierFieldReview, { ...shared, points, openOriginal() {}, onPlacement() {},
+      review: { ...review, posted, fieldAccounting: true, fieldActivity: { [keys[1]]: { actor: "Reviewer", at: "", reportedReason: "Different price", proposal: null } },
+        criticalFields: keys.map(path => ({ path, position: 1, line: "1", value: "10", score: 0.9 })) } }));
+    assert.equal(html.match(/>Matches</g)?.length, 1);
+    assert.equal(html.match(/>Report difference</g)?.length, 1);
+    assert.match(html, /2<\/span> fields to verify/);
+    assert.match(html, /Matched/);
+    assert.match(html, /Different price/);
+    assert.match(html, posted ? /With Accounting/ : /In correction/);
+    assert.match(html, posted ? /Accounting resolution/ : /Propose correction/);
+    assert.doesNotMatch(html, /close review/i);
+  }
 });

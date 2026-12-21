@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { CriticalConfidenceReview } from "./CriticalConfidenceReview";
 import { ReviewRows } from "./ReviewRows";
 import { fieldName } from "@/lib/invoices/review-labels";
 import type { ExtractionReview, InvoiceDetail, SupplierFieldPoint } from "@/types/invoice";
@@ -15,7 +16,7 @@ const primaryButton = "rounded-md bg-amber-500 px-3 py-2 text-xs font-semibold t
 const fieldInput = "mt-1 block w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 font-mono text-sm text-zinc-900 focus-visible:outline-amber-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
 
 function resolved(point: SupplierFieldPoint) {
-  return point.state === "match" || point.state === "correct" || (point.state === "absent" && point.absent_allowed === true);
+  return point.state === "regularize" || point.state === "match" || point.state === "correct" || (point.state === "absent" && point.absent_allowed === true);
 }
 
 function formatValue(value: SupplierFieldPoint["read_value"]) {
@@ -25,10 +26,28 @@ function formatValue(value: SupplierFieldPoint["read_value"]) {
     .map(([key, label]) => label + " % · " + value[key]).join(" / ") || "No extracted value";
 }
 
-function FieldForm({ point, send, busy }: {
-  point: SupplierFieldPoint; busy: boolean;
-  send(action: string, value?: string): void;
+function fieldStatus(point: SupplierFieldPoint, posted: boolean) {
+  switch (point.state) {
+    case "match": return "Matched";
+    case "correct": return "Corrected";
+    case "regularize": return "Resolved by Accounting";
+    case "propose": return "Correction awaiting confirmation";
+    case "difference": return posted ? "With Accounting" : "In correction";
+    case "absent": return point.absent_allowed ? "Absence confirmed" : "Missing · pending";
+    case "illegible": return "Illegible · pending";
+    default: return "Pending";
+  }
+}
+
+function FieldForm({ point, send, busy, review, critical }: {
+  point: SupplierFieldPoint; busy: boolean; review: ExtractionReview; critical: boolean;
+  send(action: string, value?: string, reason?: string): void;
 }) {
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reference, setReference] = useState("");
+  const referred = point.state === "difference" || point.state === "propose";
+  const proposal = review.fieldActivity?.[point.field_key]?.proposal;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [taxes, setTaxes] = useState<Record<string,string>>(() =>
@@ -40,16 +59,37 @@ function FieldForm({ point, send, busy }: {
     <button className={primaryButton} onClick={() => send("match")}>Confirm document review</button>
     <button className={secondaryButton} onClick={() => send("illegible")}>Illegible</button>
   </fieldset>;
+  if (referred && review.posted) return review.fieldAccounting ? <fieldset disabled={busy} className="space-y-2">
+    <label className="block">Accounting resolution<textarea className={fieldInput} maxLength={1000}
+      value={reason} onChange={e => setReason(e.target.value)}/></label>
+    <label className="block">Supporting reference<input className={fieldInput} maxLength={1000}
+      value={reference} onChange={e => setReference(e.target.value)}/></label>
+    <button className={secondaryButton} disabled={!reason.trim() || !reference.trim()}
+      onClick={() => send("regularize", reference.trim(), reason.trim())}>Resolve field</button>
+  </fieldset> : null;
   return <fieldset disabled={busy} className="space-y-2">
-    <div className="flex flex-wrap gap-2">
-      {point.read_value !== null && <button className={primaryButton} onClick={() => send("match")}>Confirm value</button>}
-      <button className={secondaryButton} aria-expanded={editing} onClick={() => setEditing(!editing)}>
-        {point.read_value === null ? "Enter value" : "Correct value"}</button>
-    </div>
-    <div className="flex flex-wrap gap-2">
-      <button className={secondaryButton} onClick={() => send("absent")}>Missing from original</button>
-      <button className={secondaryButton} onClick={() => send("illegible")}>Illegible</button>
-    </div>
+    {!referred && <div className="flex flex-wrap gap-2">
+      {point.read_value !== null && <button className={primaryButton} onClick={() => send("match")}>Matches</button>}
+      <button className={secondaryButton} aria-expanded={reporting} onClick={() => { setReporting(!reporting); setEditing(false); }}>Report difference</button>
+    </div>}
+    {reporting && !referred && <div className="space-y-2">
+      <label className="block">How does the original differ?<textarea className={fieldInput} maxLength={1000}
+        value={reason} onChange={e => setReason(e.target.value)}/></label>
+      <button className={primaryButton} disabled={!reason.trim()} onClick={() => send("difference", undefined, reason.trim())}>
+        {review.posted ? "Send to Accounting" : "Send to correction"}</button>
+      <button className={secondaryButton} onClick={() => setReporting(false)}>Cancel</button>
+    </div>}
+    {!review.posted && (referred || !critical) && <div className="flex flex-wrap gap-2">
+      <button className={secondaryButton} aria-expanded={editing} onClick={() => { setEditing(!editing); setReporting(false); }}>
+        {referred ? "Propose correction" : point.read_value === null ? "Enter value" : "Correct value"}</button>
+      {!referred && <><button className={secondaryButton} onClick={() => send("absent")}>Missing from original</button>
+        <button className={secondaryButton} onClick={() => send("illegible")}>Illegible</button></>}
+    </div>}
+    {point.state === "propose" && proposal != null && <div className="space-y-1">
+      <p>Proposed value · <strong>{formatValue(proposal)}</strong></p>
+      {review.fieldAccounting && <button className={primaryButton}
+        onClick={() => send("correct", typeof proposal === "object" ? JSON.stringify(proposal) : String(proposal))}>Confirm correction</button>}
+    </div>}
     {editing && <div className="space-y-2">
       {vat ? <fieldset><legend>VAT by rate · enter only the amounts printed on the original</legend>
         <div className="grid grid-cols-2 gap-2">{rates.map(([key,label]) => <label key={key}>VAT {label} %
@@ -59,7 +99,7 @@ function FieldForm({ point, send, busy }: {
         <input className={fieldInput} maxLength={255} value={value}
           inputMode={numeric ? "decimal" : "text"} onChange={e => setValue(e.target.value)}/></label>}
       <button className={primaryButton} disabled={vat ? !Object.keys(amounts).length : !value.trim()}
-        onClick={() => send("correct",vat ? JSON.stringify(amounts) : numeric ? value.trim().replace(",",".") : value.trim())}>Save value</button>
+        onClick={() => send(referred ? "propose" : "correct",vat ? JSON.stringify(amounts) : numeric ? value.trim().replace(",",".") : value.trim())}>{referred ? "Save proposal" : "Save value"}</button>
     </div>}
   </fieldset>;
 }
@@ -72,8 +112,8 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const retry = useRef<{key: string; id: string} | null>(null);
-  async function answer(field: string, action: string, value?: string) {
-    const body = {caseId:points[0].case_instance,expectedRevision:review.revision,field,decision:"field_"+action,value};
+  async function answer(field: string, action: string, value?: string, reason?: string) {
+    const body = {caseId:points[0].case_instance,expectedRevision:review.revision,field,decision:"field_"+action,value,reason};
     const key = JSON.stringify(body);
     if (retry.current?.key !== key) retry.current = {key,id:crypto.randomUUID()};
     setBusy(true);
@@ -94,9 +134,26 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save."); }
     finally { setBusy(false); }
   }
-  return <ReviewRows alert={error} rows={points.map(p => ({
+  const critical = review.criticalFields ?? [];
+  const criticalPaths = new Set(critical.map(field => field.path));
+  function actions(p: SupplierFieldPoint) {
+    const activity = review.fieldActivity?.[p.field_key];
+    return <div className="space-y-2">
+      {(p.state !== "pending" || criticalPaths.has(p.field_key)) && <p role="status" className={sectionLabel}>
+        {fieldStatus(p, review.posted)}{activity?.actor && " · " + activity.actor}</p>}
+      {activity?.reportedReason && <p>Reported difference · {activity.reportedReason}</p>}
+      {(p.field_key !== "document" || pending.length === 1) && !resolved(p) && p.can_answer && invoice.hasOriginal &&
+        <FieldForm key={p.field_key + p.state} point={p} busy={busy} review={review} critical={criticalPaths.has(p.field_key)}
+          send={(action,value,reason) => guard(() => { void answer(p.field_key,action,value,reason); })}/>}
+    </div>;
+  }
+  const other = points.filter(p => !criticalPaths.has(p.field_key));
+  const fieldContent = new Map(points.map(p => [p.field_key, { done: resolved(p), actions: actions(p) }]));
+  return <>
+    {critical.length > 0 && <CriticalConfidenceReview fields={critical} invoice={invoice} alert={error} fieldContent={fieldContent}/>}
+    {other.length > 0 && <ReviewRows alert={critical.length ? undefined : error} rows={other.map(p => ({
     key: p.field_key, label: fieldName(p.label), done: resolved(p),
-    status: !resolved(p) ? "Pending" : p.state === "match" ? "Confirmed" : p.state === "correct" ? "Corrected" : "Absence confirmed",
+    status: fieldStatus(p, review.posted),
     content: <>
         <div>
           <p className={sectionLabel}>{fieldName(p.label)}{p.field_key === "/subtotales_iva" && " · Invoice footer"}</p>
@@ -110,8 +167,8 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
         {invoice.hasOriginal && <button className={secondaryButton+" md:hidden"} onClick={openOriginal}>Compare with original</button>}
         {p.state==="illegible" && <p role="status">A legible copy is required.</p>}
         {p.state==="absent" && !resolved(p) && <p role="status">The value is missing and still requires review.</p>}
-        {(p.field_key!=="document" || pending.length===1) && !resolved(p) && p.can_answer && invoice.hasOriginal &&
-          <FieldForm point={p} busy={busy} send={(action,value) => guard(() => {void answer(p.field_key,action,value);})}/>}
+        {actions(p)}
     </>,
-  }))} />;
+  }))}/>}
+  </>;
 }

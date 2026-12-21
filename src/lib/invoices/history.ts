@@ -4,6 +4,9 @@ import type { QueryExecutor } from "./repository";
 import type { InvoiceReadScope } from "./scope";
 
 const titles = new Map(Object.entries({
+  "extraction.field.difference": "Difference reported",
+  "extraction.field.propose": "Correction proposed",
+  "extraction.field.regularize": "Resolved by Accounting",
   "extraction.field.match": "Confirmed",
   "extraction.field.correct": "Corrected",
   "extraction.field.absent": "Recorded as absent",
@@ -124,7 +127,7 @@ export async function readInvoiceHistory(
       UNION ALL
       SELECT 5, a.id, a.occurred_at, a.actor_user_id, a.action, NULL, a.new_values->>'revision',
              CASE WHEN a.action LIKE 'extraction.field.%' THEN
-               jsonb_build_array(a.new_values->'previous',a.new_values->'value')::text
+               jsonb_build_array(a.new_values->'previous',a.new_values->'value',a.new_values->>'destination')::text
              ELSE concat_ws(' · ', a.new_values->>'case', COALESCE(a.new_values->>'label',a.new_values->>'field'),
                NULLIF(a.new_values->>'difference', a.new_values->>'field'),
                a.new_values->>'previous', a.new_values->>'value', a.reason) END, NULL, NULL, false,
@@ -133,6 +136,7 @@ export async function readInvoiceHistory(
         FROM selected s
         JOIN portal.audit_events a ON a.resource_type='wf05_invoice' AND a.resource_id=s.id::text
        WHERE a.action IN ('extraction.field.match','extraction.field.correct','extraction.field.absent','extraction.field.illegible',
+                          'extraction.field.difference','extraction.field.propose','extraction.field.regularize',
                           'extraction.match','extraction.difference','extraction.propose','extraction.confirm',
                           'extraction.report_field','extraction.validate','extraction.request_copy',
                           'extraction.request_supplier','extraction.link_supplier','extraction.regularize') AND a.result='success'
@@ -167,7 +171,8 @@ export async function readInvoiceHistory(
       title: isField ? `${field} · ${action}` : stage ? `${stage} · ${action}` : action,
       occurredAt: new Date(row.occurred_at).toISOString(),
       actor: row.actor ?? (row.action === "extraction.validate" ? "WF05" : null),
-      reason: isField ? values.slice(0, row.action === "extraction.field.correct" ? 2 : 1).map(auditValue).join(" → ") :
+      reason: row.action === "extraction.field.difference" ? (values[2] === "accounting" ? "Sent to Accounting" : "Sent to correction") + " · " + auditValue(values[1]) :
+        isField ? values.slice(0, ["extraction.field.correct", "extraction.field.propose", "extraction.field.regularize"].includes(row.action) ? 2 : 1).map(auditValue).join(" → ") :
         row.action === "extraction.link_supplier" && allowedIds !== null
         && !allowedIds.includes(Number(row.replacement_id)) ? null : row.reason,
       revision: row.revision === null ? null : Number(row.revision),

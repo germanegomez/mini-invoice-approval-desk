@@ -8,7 +8,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     async decide(actor, invoice, input) {
       if (input.decision.startsWith("field_")) {
         let value = input.value;
-        if (value && input.field !== "/subtotales_iva") value = JSON.stringify(value);
+        if (input.decision === "field_difference") value = JSON.stringify({ reason: input.reason });
+        else if (input.decision === "field_regularize") value = JSON.stringify({ reason: input.reason, reference: input.value });
+        else if (value && input.field !== "/subtotales_iva") value = JSON.stringify(value);
         else if (value) {
           try { JSON.parse(value); } catch { return { ok: false, status: 422, result: "invalid_vat" }; }
         }
