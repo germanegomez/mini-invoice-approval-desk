@@ -69,7 +69,7 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
 }) {
   const pending = points.filter(p => !resolved(p));
   const [selected, select] = useState<string | null>(null);
-  const active = selected ?? pending[0]?.field_key;
+  const active = selected ?? (pending.length === 1 ? pending[0].field_key : null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const retry = useRef<{key: string; id: string} | null>(null);
