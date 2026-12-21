@@ -104,7 +104,7 @@ export function TaskActionPanel({ invoice, onChanged, guard = action => action()
         ...(reason.trim() ? { reason: reason.trim() } : {}),
         ...extra,
       });
-      setReason(""); setMessage("Operación registrada."); await onChanged();
+      setReason(""); setMessage("Action recorded."); await onChanged();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Error"); }
     finally { setBusy(false); }
   };
@@ -113,22 +113,27 @@ export function TaskActionPanel({ invoice, onChanged, guard = action => action()
   const Operations = isAccounting ? "details" : "div";
   return (
     <section className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-      <div><h3 className="text-xs font-mono uppercase tracking-wider font-bold text-zinc-500 dark:text-zinc-400">{isAccounting ? "Tarea de Contabilidad" : "Tarea humana"}</h3><p className="text-xs text-zinc-600 dark:text-zinc-400">{isAccounting ? (task.status === "available" ? "Disponible para tomar" : "Asignada") : [task.stage, task.queueRole, task.status, task.outcome].filter(Boolean).join(" · ")}</p></div>
-      {can("task.claim") && <button disabled={busy} className="rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1.5 font-mono text-xs font-bold text-black" onClick={() => guard(() => act("claim_task"))}>Tomar tarea</button>}
+      <div>
+        <h3 className="text-xs font-mono uppercase tracking-wider font-bold text-zinc-500 dark:text-zinc-400">{isAccounting ? "Accounting task" : "Approval task"}</h3>
+        <p className="text-xs capitalize text-zinc-600 dark:text-zinc-400">
+          {[task.queueRole.replaceAll("_", " "), { available: "Available to claim", claimed: "Assigned", waiting_for_document: "Awaiting document" }[task.status], task.outcome?.replaceAll("_", " ")].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      {can("task.claim") && <button disabled={busy} className="rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1.5 font-mono text-xs font-bold text-black" onClick={() => guard(() => act("claim_task"))}>Claim task</button>}
       {invoice.allowedActions.some(code => code !== "task.claim" && !code.startsWith("classification.")) && <Operations className="space-y-2">
-        {isAccounting && <summary className="cursor-pointer text-xs font-medium">Otras acciones de la tarea</summary>}
-        <label className="block text-xs">Motivo para devoluciones o acciones excepcionales<textarea className="mt-1 w-full rounded border bg-transparent p-2" maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+        {isAccounting && <summary className="cursor-pointer text-xs font-medium">Other task actions</summary>}
+        <label className="block text-xs">Reason for returns or exceptions<textarea className="mt-1 w-full rounded border bg-transparent p-2" maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
         <div className="flex flex-wrap gap-2">
-          {can("stage.approve") && <button disabled={busy} className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-mono text-xs text-white" onClick={() => guard(() => act("approve_stage"))}>Aprobar etapa</button>}
-          {can("correction.request") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("request_correction"))}>Solicitar corrección</button>}
+          {can("stage.approve") && <button disabled={busy} className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-mono text-xs text-white" onClick={() => guard(() => act("approve_stage"))}>Approve stage</button>}
+          {can("correction.request") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("request_correction"))}>Request correction</button>}
           {task.stage === "sector_approval" && <>
-            {can("supplier.credit_note.request") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("request_credit_note"))}>Solicitar nota de crédito</button>}
-            {can("supplier.corrected_invoice.request") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("request_corrected_invoice"))}>Solicitar factura corregida</button>}
-            {can("circuit.cancel_internal") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("cancel_internal"))}>Anular internamente</button>}
-            {can("exception.resolve") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("resolve_exception", { resolutionCode: "advance_to_direction" }))}>Resolver excepción y avanzar</button>}
+            {can("supplier.credit_note.request") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("request_credit_note"))}>Request credit note</button>}
+            {can("supplier.corrected_invoice.request") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("request_corrected_invoice"))}>Request corrected invoice</button>}
+            {can("circuit.cancel_internal") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("cancel_internal"))}>Cancel internally</button>}
+            {can("exception.resolve") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("resolve_exception", { resolutionCode: "advance_to_direction" }))}>Resolve exception and continue</button>}
           </>}
-          {can("task.return") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("return_task"))}>Devolver a bandeja</button>}
-          {can("circuit.reject_final") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1.5 font-mono text-xs text-rose-600 dark:text-rose-400" onClick={() => guard(() => act("reject_final"))}>Rechazar definitivamente</button>}
+          {can("task.return") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 px-3 py-1.5 font-mono text-xs" onClick={() => guard(() => act("return_task"))}>Return to queue</button>}
+          {can("circuit.reject_final") && <button disabled={busy || !reason.trim()} className="rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1.5 font-mono text-xs text-rose-600 dark:text-rose-400" onClick={() => guard(() => act("reject_final"))}>Reject invoice</button>}
         </div>
       </Operations>}
       {message && <p className="text-xs">{message}</p>}

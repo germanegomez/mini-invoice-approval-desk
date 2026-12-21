@@ -31,6 +31,7 @@ export interface QueryExecutor {
 interface HeaderRow extends Record<string, unknown> {
   fecha_inicio_actividades?: string | null;
   extraction_review?: InvoiceDetail["extractionReview"];
+  work_reason?: string;
   cursor_updated_at: string;
   category: DisplayCategory;
   item_count: number | string;
@@ -373,6 +374,8 @@ export async function getInvoiceDetail(
   const actorParameter = pushParameter(headerParts, actor);
   const headers = await query<HeaderRow>(`
     SELECT ${HEADER_COLUMNS}, i.fecha_inicio_actividades, portal.invoice_original_link(${actorParameter}::bigint, i.universal_raw_id) IS NOT NULL AS has_original,
+      (SELECT w.reason FROM portal.supplier_worklist_v1(${actorParameter}::bigint, vendor => i.razon_social_emisor, search_text => i.comp_nro) w
+        WHERE w.universal_raw_id = i.universal_raw_id AND w.extraction_revision = i.extraction_revision) AS work_reason,
       portal.extraction_review(${actorParameter}::bigint, i.universal_raw_id)
         || COALESCE(portal.extraction_referral_details(${actorParameter}::bigint, i.universal_raw_id), '{}'::jsonb) || jsonb_build_object('points', (
           SELECT jsonb_agg(to_jsonb(p) ORDER BY p.field_key)
@@ -470,10 +473,10 @@ export async function getInvoiceDetail(
     completedAt: continuationRow.completed_at === null ? null : iso(continuationRow.completed_at),
   } : null;
   const permissions = await readActorPermissions(query, actor);
-  const history = await readInvoiceHistory(query, scope, universalRawId);
+  const history = await readInvoiceHistory(query, scope, universalRawId, header.extraction_review);
   const invoice = { ...mapInvoiceSummary(header), hasOriginal: header.has_original === true,
     issuerActivityStart: header.fecha_inicio_actividades ?? null,
-    extractionReview: header.extraction_review ?? null,
+    extractionReview: header.extraction_review ?? null, workReason: header.work_reason,
     items: items.map(mapInvoiceItem), task, humanOutcome, continuation, history };
   const sourceAssignee = outcomeRow?.source_assignee;
   return { ...invoice, allowedActions: availableActions(invoice, actor, permissions, sourceAssignee == null ? null : String(sourceAssignee)) };

@@ -139,6 +139,7 @@ export interface InvoiceDetail extends InvoiceSummary {
 }
 
 export interface InvoiceHistoryEvent {
+  decisions?: { title: string; actor: string | null; occurredAt: string; reason: string | null }[];
   title: string;
   occurredAt: string;
   actor: string | null;
