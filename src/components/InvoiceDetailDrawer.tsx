@@ -50,10 +50,21 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
     review.points?.some(p => p.field_key !== "document") ? review.points : null;
   const caseKey = fields && revisionKey ? revisionKey + ":" + fields[0].case_instance : null;
   const [picked, setPicked] = useState<{ scope: string; field: string } | null>(null);
+  const [withheld, setWithheld] = useState<{ scope: string; fields: string[] } | null>(null);
+  function withholdOriginal(field: string, hold: boolean) {
+    if (!caseKey) return;
+    setWithheld(previous => {
+      const fields = previous?.scope === caseKey ? previous.fields : [];
+      if (hold) return fields.includes(field) ? previous : {scope:caseKey, fields:[...fields,field]};
+      if (!fields.includes(field)) return previous;
+      return {scope:caseKey, fields:fields.filter(key=>key!==field)};
+    });
+  }
   const selectField = useCallback((field: string | null) => {
     setPicked(field && caseKey ? {scope:caseKey,field} : null);
   }, [caseKey]);
-  const current = picked && caseKey && picked.scope === caseKey && fields?.some(p => p.field_key === picked.field &&
+  const current = picked && caseKey && picked.scope === caseKey &&
+    !(withheld?.scope === caseKey && withheld.fields.includes(picked.field)) && fields?.some(p => p.field_key === picked.field &&
     ["pending","illegible","difference","propose","absent"].includes(p.state) && !(p.state === "absent" && p.absent_allowed)) ? picked.field : null;
   const index = review?.locations?.revision === source?.extractionRevision ? review?.locations : null;
   const location = current ? index?.fields[current] : undefined;
@@ -150,6 +161,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
             {notice?.id===invoice.universalRawId && <p role="status" className="rounded-lg border p-3 text-sm font-semibold">{notice.message}</p>}
             {fields && review && <SupplierFieldReview key={fields[0].case_instance+"-"+review.revision}
               invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged} onActiveChange={selectField}
+              withholdOriginal={withholdOriginal}
               onPlacement={(location, reason) => {
                 const tab = location.charAt(0).toUpperCase()+location.slice(1);
                 const message = location==="automatic" ? "Processing · Automatic revalidation" : tab+" · "+(workReasons[reason] ?? reason);
