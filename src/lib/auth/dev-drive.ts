@@ -21,7 +21,8 @@ function grantFile(subject: string, kind: "access" | "refresh") {
   // Separate clients, users and grant types. Never put Google credentials into the portal session.
   const context = ["portal-dev-drive-v1", subject, kind].join("/");
   const key = Buffer.from(hkdfSync("sha256", secret, client, context, 32));
-  return { path: join(root, subject + "." + kind), key };
+  // The DEV volume is mounted at runtime and must stay outside the standalone image trace.
+  return { path: join(/* turbopackIgnore: true */ root, subject + "." + kind), key };
 }
 
 async function save(subject: string, kind: "access" | "refresh", value: string) {
