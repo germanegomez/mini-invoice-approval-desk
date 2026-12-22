@@ -26,6 +26,7 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/LICENSE ./LICENSE
 RUN mkdir -p .next/cache && chown -R node:node .next
+RUN mkdir -p /var/lib/portal-drive-dev && chown node:node /var/lib/portal-drive-dev && chmod 0700 /var/lib/portal-drive-dev
 
 USER node
 EXPOSE 3000

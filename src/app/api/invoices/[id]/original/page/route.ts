@@ -2,6 +2,7 @@ import { client } from "@/db";
 import { requireAuthenticatedUser } from "@/lib/auth/guard";
 import { parseUniversalRawId } from "@/lib/invoices/validation";
 import { ZodError } from "zod";
+import { devDriveAccess, devDriveEnabled } from "@/lib/auth/dev-drive";
 
 export const dynamic = "force-dynamic";
 const privateHeaders = { "Cache-Control":"private, no-store", Vary:"Cookie", "X-Content-Type-Options":"nosniff" };
@@ -32,8 +33,17 @@ export async function GET(request: Request, {params}: {params: Promise<{id:strin
     if (!endpoint || !secret) return empty(503);
     const target = new URL(endpoint);
     if (target.protocol !== "https:" && !(target.protocol === "http:" && target.hostname === "127.0.0.1")) return empty(503);
+    const headers: Record<string,string> = {Authorization:"Bearer "+secret,"Content-Type":"application/json"};
+    if (devDriveEnabled()) {
+      // The DEV renderer shares the portal's network namespace. Never forward the grant to a configurable origin.
+      if (target.href !== "http://127.0.0.1:8001/v1/original-page") return empty(503);
+      if (!actor.devDriveSubject || actor.devDriveSubject !== row.subject) return empty(403);
+      const access = await devDriveAccess(actor.devDriveSubject);
+      if (!access) return empty(403);
+      headers["X-Operator-Drive-Authorization"] = "Bearer "+access;
+    }
     const upstream = await fetch(target,{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),
-      headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+      headers,
       body:JSON.stringify({subject:row.subject,fileId:match[1],resourceKey:match[2],page:location.page,sha256:fileHash})});
     if (!upstream.ok) return empty([403,404].includes(upstream.status) ? 403 : upstream.status === 409 ? 409 : 503);
     if (upstream.headers.get("Content-Type") !== "image/png" || upstream.headers.get("X-Original-SHA256") !== fileHash ||

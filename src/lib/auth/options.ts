@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
+import { acceptDevGrant, devDriveEnabled, driveReadScope } from "./dev-drive";
 import { SESSION_MAX_AGE_SECONDS } from "./claims";
 import { sanitizeAuthErrorMetadata } from "./diagnostics";
 import { auditPortalLogout, authorizeGoogleSignIn } from "./lifecycle";
@@ -37,7 +38,8 @@ export const authOptions: NextAuthOptions = {
       clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
       authorization: {
         params: {
-          scope: "openid email profile",
+          scope: devDriveEnabled() ? "openid email profile "+driveReadScope : "openid email profile",
+          ...(devDriveEnabled() ? {access_type:"offline"} : {}),
           hd: process.env.GOOGLE_WORKSPACE_DOMAIN ?? "",
           prompt: "select_account",
         },
@@ -58,6 +60,14 @@ export const authOptions: NextAuthOptions = {
         : null;
       if (portalIdentity) {
         applyMinimalPortalIdentity(token, portalIdentity);
+        if (account && devDriveEnabled()) {
+          try {
+            token.devDriveGranted = await acceptDevGrant(portalIdentity.googleSubject, account);
+          } catch {
+            token.devDriveGranted = false;
+            console.error("DEV Drive grant storage unavailable");
+          }
+        }
       }
       return token;
     },
