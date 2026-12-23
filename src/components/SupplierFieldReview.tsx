@@ -41,7 +41,7 @@ function fieldStatus(point: SupplierFieldPoint, posted: boolean) {
 
 function FieldForm({ point, send, busy, review, critical }: {
   point: SupplierFieldPoint; busy: boolean; review: ExtractionReview; critical: boolean;
-  send(action: string, value?: string, reason?: string): void;
+  send(action: SupplierFieldPoint["state"], value?: string, reason?: string): void;
 }) {
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("");
@@ -104,20 +104,26 @@ function FieldForm({ point, send, busy, review, critical }: {
   </fieldset>;
 }
 
-export function SupplierFieldReview({ invoice, review, points, guard, onChanged, onPlacement, openOriginal }: {
+export function SupplierFieldReview({ invoice, review, points, guard, onChanged, onPlacement, openOriginal, onActiveChange, withholdOriginal }: {
   invoice: InvoiceDetail; review: ExtractionReview; points: SupplierFieldPoint[];
   guard(action: () => void): void; onChanged(): Promise<void> | void; openOriginal(): void; onPlacement(location: string, reason: string): void;
+  onActiveChange?(field: string | null): void;
+  withholdOriginal?(field: string, hold: boolean): void;
 }) {
   const pending = points.filter(p => !resolved(p));
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const retry = useRef<{key: string; id: string} | null>(null);
-  async function answer(field: string, action: string, value?: string, reason?: string) {
+  async function answer(point: SupplierFieldPoint, action: SupplierFieldPoint["state"], value?: string, reason?: string) {
+    const field = point.field_key;
     const body = {caseId:points[0].case_instance,expectedRevision:review.revision,field,decision:"field_"+action,value,reason};
     const key = JSON.stringify(body);
     if (retry.current?.key !== key) retry.current = {key,id:crypto.randomUUID()};
     setBusy(true);
     setError("");
+    const mayResolve = resolved({...point,state:action});
+    if (mayResolve) withholdOriginal?.(field,true);
+    let confirmed = false;
     try {
       const response = await fetch("/api/invoices/"+invoice.universalRawId+"/extraction-review", {
         method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,decision_id:retry.current.id}),
@@ -129,10 +135,15 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
           response.status === 422 ? "Check the value against the original. This field is still pending." : "Could not save. Try again.");
       }
       const receipt = await response.json();
+      confirmed = receipt.resolved === true;
       if (receipt.placement) onPlacement(receipt.placement.location,receipt.placement.reason);
       await onChanged();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save."); }
-    finally { setBusy(false); }
+    finally {
+      // A committed decision stays ineligible even if the detail refresh is delayed or fails.
+      if (mayResolve && !confirmed) withholdOriginal?.(field,false);
+      setBusy(false);
+    }
   }
   const critical = review.criticalFields ?? [];
   const criticalPaths = new Set(critical.map(field => field.path));
@@ -144,14 +155,14 @@ export function SupplierFieldReview({ invoice, review, points, guard, onChanged,
       {activity?.reportedReason && <p>Reported difference · {activity.reportedReason}</p>}
       {(p.field_key !== "document" || pending.length === 1) && !resolved(p) && p.can_answer && invoice.hasOriginal &&
         <FieldForm key={p.field_key + p.state} point={p} busy={busy} review={review} critical={criticalPaths.has(p.field_key)}
-          send={(action,value,reason) => guard(() => { void answer(p.field_key,action,value,reason); })}/>}
+          send={(action,value,reason) => guard(() => { void answer(p,action,value,reason); })}/>}
     </div>;
   }
   const other = points.filter(p => !criticalPaths.has(p.field_key));
   const fieldContent = new Map(points.map(p => [p.field_key, { done: resolved(p), actions: actions(p) }]));
   return <>
-    {critical.length > 0 && <CriticalConfidenceReview fields={critical} invoice={invoice} alert={error} fieldContent={fieldContent}/>}
-    {other.length > 0 && <ReviewRows alert={critical.length ? undefined : error} rows={other.map(p => ({
+    {critical.length > 0 && <CriticalConfidenceReview fields={critical} invoice={invoice} alert={error} fieldContent={fieldContent} onField={onActiveChange}/>}
+    {other.length > 0 && <ReviewRows onActiveChange={onActiveChange} alert={critical.length ? undefined : error} rows={other.map(p => ({
     key: p.field_key, label: fieldName(p.label), done: resolved(p),
     status: fieldStatus(p, review.posted),
     content: <>

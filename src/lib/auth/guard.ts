@@ -18,6 +18,7 @@ export class AuthAccessError extends Error {
 
 export interface AuthenticatedPortalUser {
   id: string;
+  devDriveSubject?: string;
 }
 
 export async function requireAuthenticatedUser(): Promise<AuthenticatedPortalUser> {
@@ -46,5 +47,8 @@ export async function requireAuthenticatedUser(): Promise<AuthenticatedPortalUse
   if (!portalUserMatchesToken(user, claims)) {
     throw new AuthAccessError(403, "Access denied");
   }
-  return { id: claims.portalUserId };
+  return {
+    id: claims.portalUserId,
+    ...(token.devDriveGranted === true ? { devDriveSubject: claims.googleSubject } : {}),
+  };
 }

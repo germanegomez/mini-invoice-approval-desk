@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { workReasons } from "@/lib/invoices/work-reasons";
 import { ExtractionReviewPanel } from "./ExtractionReviewPanel";
 import { SupplierFieldReview } from "./SupplierFieldReview";
@@ -48,6 +48,35 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
   const pendingApproval = ["send_to_sector", "sector_approval", "direction_approval"].includes(source?.workReason ?? "");
   const fields = review?.current && !review.referral && review.status === "pending" &&
     review.points?.some(p => p.field_key !== "document") ? review.points : null;
+  const caseKey = fields && revisionKey ? revisionKey + ":" + fields[0].case_instance : null;
+  const [picked, setPicked] = useState<{ scope: string; field: string } | null>(null);
+  const [withheld, setWithheld] = useState<{ scope: string; fields: string[] } | null>(null);
+  function withholdOriginal(field: string, hold: boolean) {
+    if (!caseKey) return;
+    setWithheld(previous => {
+      const fields = previous?.scope === caseKey ? previous.fields : [];
+      if (hold) return fields.includes(field) ? previous : {scope:caseKey, fields:[...fields,field]};
+      if (!fields.includes(field)) return previous;
+      return {scope:caseKey, fields:fields.filter(key=>key!==field)};
+    });
+  }
+  const selectField = useCallback((field: string | null) => {
+    setPicked(field && caseKey ? {scope:caseKey,field} : null);
+  }, [caseKey]);
+  const current = picked && caseKey && picked.scope === caseKey &&
+    !(withheld?.scope === caseKey && withheld.fields.includes(picked.field)) && fields?.some(p => p.field_key === picked.field &&
+    ["pending","illegible","difference","propose","absent"].includes(p.state) && !(p.state === "absent" && p.absent_allowed)) ? picked.field : null;
+  const index = review?.locations?.revision === source?.extractionRevision ? review?.locations : null;
+  const location = current ? index?.fields[current] : undefined;
+  const fileHash = location?.fileHash ?? index?.fileHash;
+  const selection = current ? {fileHash,location} : undefined;
+  const selectedOriginalUrl = originalUrl && current && index && location?.printedPage
+    ? originalUrl+"?"+new URLSearchParams({revision:String(index.revision),field:current}) : originalUrl;
+  const positioned = current && index && location && fileHash && originalUrl ? {
+    fileHash, page:location.page, printedPage:location.printedPage,
+    src:originalUrl+"/page?"+new URLSearchParams({revision:String(index.revision),field:current,
+      sha256:fileHash,page:String(location.page)}),
+  } : undefined;
   const preview = Boolean(revisionKey && (previewFor === revisionKey || (desktop && (fields || (review?.current && !review.referral && review.status === "pending" && review.criticalFields?.length)) && hiddenFor !== revisionKey)));
   function closePreview() {
     setHiddenFor(revisionKey);
@@ -118,11 +147,11 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
             {originalUrl ? <>
               <button ref={toggle} aria-expanded={preview} onClick={() => preview ? closePreview() : setPreviewFor(revisionKey)}
                 className="inline-flex items-center gap-2 rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-amber-900"><Eye size={16}/>{preview ? "Hide preview" : "Preview original"}</button>
-              <a href={originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-zinc-300 dark:border-zinc-700 px-3 py-2"><ExternalLink size={15}/>Open original</a>
+              <a href={selectedOriginalUrl ?? originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-md border border-zinc-300 dark:border-zinc-700 px-3 py-2"><ExternalLink size={15}/>Open original</a>
             </> : <span role="status">Original unavailable</span>}
           </div>}
           <div className="flex min-h-0 flex-1">
-          {preview && originalUrl && <OriginalPreview key={revisionKey} url={originalUrl} close={closePreview}/>}
+          {preview && selectedOriginalUrl && <OriginalPreview key={revisionKey} url={selectedOriginalUrl} page={positioned} selection={selection} close={closePreview}/>}
 
           {!invoice && <p role="status" className="p-4 text-sm text-zinc-500">{isLoading ? "Loading invoice details..." : "Unable to load invoice details."}</p>}
           {invoice && <div key="detail" onFocusCapture={event => {
@@ -131,7 +160,8 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
             {invoice.processingStage === "linked_duplicate" && <DuplicateBadge />}
             {notice?.id===invoice.universalRawId && <p role="status" className="rounded-lg border p-3 text-sm font-semibold">{notice.message}</p>}
             {fields && review && <SupplierFieldReview key={fields[0].case_instance+"-"+review.revision}
-              invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged}
+              invoice={invoice} review={review} points={fields} guard={guard} onChanged={onChanged} onActiveChange={selectField}
+              withholdOriginal={withholdOriginal}
               onPlacement={(location, reason) => {
                 const tab = location.charAt(0).toUpperCase()+location.slice(1);
                 const message = location==="automatic" ? "Processing · Automatic revalidation" : tab+" · "+(workReasons[reason] ?? reason);
