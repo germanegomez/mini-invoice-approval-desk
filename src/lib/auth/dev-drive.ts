@@ -4,11 +4,14 @@ import { join } from "node:path";
 
 export const driveReadScope = "https://www.googleapis.com/auth/drive.readonly";
 const devOrigin = "http://localhost:3000";
+// The separate DEV preview has its own Google callback and host-only cookies.
+const previewOrigin = "http://127.0.0.1:3413";
 const refreshes = new Map<string, Promise<string | null>>();
 type GoogleGrant = { access_token?: string; expires_at?: number; refresh_token?: string; scope?: string };
 
 export function devDriveEnabled() {
-  return process.env.PORTAL_DEV_DRIVE_READ === "1" && process.env.NEXTAUTH_URL === devOrigin;
+  const origin = process.env.NEXTAUTH_URL;
+  return process.env.PORTAL_DEV_DRIVE_READ === "1" && (origin === devOrigin || origin === previewOrigin);
 }
 
 function grantFile(subject: string, kind: "access" | "refresh") {

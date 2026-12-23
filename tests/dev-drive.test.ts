@@ -28,6 +28,8 @@ test("DEV consent is scoped to the operator and reused across invoice reads", as
   process.env.NEXTAUTH_URL = "https://portal.example.test";
   assert.equal(devDriveEnabled(), false);
   assert.equal(await acceptDevGrant("operator", grant), false);
+  process.env.NEXTAUTH_URL = "http://127.0.0.1:3413";
+  assert.equal(devDriveEnabled(), true);
   process.env.NEXTAUTH_URL = settings.NEXTAUTH_URL;
   assert.equal(await acceptDevGrant("operator", { ...grant, scope: "openid profile" }), false);
   assert.equal(await acceptDevGrant("operator", grant), true);
