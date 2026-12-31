@@ -103,7 +103,7 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
   const accounting = invoice?.task?.stage === "accounting_classification";
   const canEdit = accounting && invoice.allowedActions.some(action => action === "classification.save" || action === "classification.complete");
   const taskPanel = invoice && <TaskActionPanel key={invoice.task?.id ?? "none"} invoice={invoice} guard={guard} onChanged={onChanged} />;
-  const money = (value: string | null) => invoice?.currency ? formatCurrency(value, invoice.currency) : "—";
+  const money = (value: string | null) => formatCurrency(value, invoice?.currency);
 
   return (
       <Sheet open={open} onOpenChange={value => { if (!value) onClose(); }}>

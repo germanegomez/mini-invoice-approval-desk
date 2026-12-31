@@ -52,7 +52,7 @@ export function ClassificationEditor({ invoice, onChanged, onDirtyChange, ref }:
   const canSave = invoice.allowedActions.includes("classification.save");
   const canComplete = invoice.allowedActions.includes("classification.complete");
   const ready = catalog ? values.filter(value => !invalidField(value, catalog, true)).length : 0;
-  const money = (amount: string | null) => invoice.currency ? formatCurrency(amount, invoice.currency) : "—";
+  const money = (amount: string | null) => formatCurrency(amount, invoice.currency);
   useEffect(() => {
     onDirtyChange(dirty || busy);
     const protect = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };

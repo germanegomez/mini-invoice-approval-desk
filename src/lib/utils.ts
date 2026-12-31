@@ -5,13 +5,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const moneyFormat = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  currencyDisplay: "code",
+const amountOptions: Intl.NumberFormatOptions = {
   useGrouping: "always",
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
+};
+const decimalFormat = new Intl.NumberFormat("es-AR", amountOptions);
+const moneyFormat = new Intl.NumberFormat("es-AR", {
+  ...amountOptions,
+  style: "currency",
+  currency: "ARS",
+  currencyDisplay: "code",
 });
 
 export function currencyLabel(currency: string | null | undefined): string {
@@ -28,11 +32,13 @@ function isDecimal(value: string): value is `${number}` {
   return /^-?\d+(?:\.\d+)?$/.test(value);
 }
 
-export function formatCurrency(amount: number | string | null | undefined, currency: string | null): string {
-  const label = currencyLabel(currency);
-  if (label === "—" || amount == null) return "—";
+export function formatCurrency(amount: number | string | null | undefined, currency: string | null | undefined): string {
+  if (amount == null) return "—";
   if (typeof amount === "string" && !isDecimal(amount)) return "—";
   if (typeof amount === "number" && !Number.isFinite(amount)) return "—";
+  if (!currency?.trim()) return decimalFormat.format(amount);
+  const label = currencyLabel(currency);
+  if (label === "—") return "—";
   return moneyFormat.formatToParts(amount)
     .filter(part => !(currency === "ARS" && part.type === "literal" && part.value.trim() === ""))
     .map(part => part.type === "currency" ? label : part.value)
