@@ -2,6 +2,7 @@
 
 import { useListMetrics } from "@/hooks/useListMetrics";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { deskContent, secondary } from "./deskStyles";
 import { Header } from "./Header";
@@ -17,7 +18,7 @@ import type { TabType } from "@/types/invoice";
 
 const emptyFilters: FilterState = { processingStage: "", preparationStatus: "", currency: "", issueDateFrom: "", issueDateTo: "" };
 
-export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null, metricsEnabled = false }: { metricsEnabled?: boolean; weeklyReport?: boolean; initialInvoice?: number | null }) {
+export function ApprovalDeskClient({ weeklyReport = false, metricsEnabled = false }: { metricsEnabled?: boolean; weeklyReport?: boolean }) {
   const [tab, setTab] = useState<TabType>("verification");
   const [search, setSearch] = useState("");
   const [settledSearch, setSettledSearch] = useState("");
@@ -31,7 +32,19 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
   const [filters, setFilters] = useState(emptyFilters);
   const [advanced, setAdvanced] = useState(false);
   const [pages, setPages] = useState<string[]>([]);
-  const [selectedId, select] = useState<number | null>(initialInvoice);
+  const invoiceParam = Number(useSearchParams().get("invoice"));
+  const selectedId = Number.isSafeInteger(invoiceParam) && invoiceParam > 0 ? invoiceParam : null;
+  function select(id: number | null) {
+    if (id === selectedId) return;
+    const url = new URL(window.location.href);
+    if (id === null) {
+      url.searchParams.delete("invoice");
+      window.history.replaceState(null, "", url);
+    } else {
+      url.searchParams.set("invoice", String(id));
+      window.history.pushState(null, "", url);
+    }
+  }
   const list = useInvoicesQuery({
     tab, search, vendor, cursor: pages.at(-1),
     ...filters, processingStage: filters.processingStage || undefined,

@@ -10,7 +10,7 @@ import { canReadWeeklyReport } from "@/lib/reports/server";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export default async function ApprovalDeskPage({ searchParams }: { searchParams: Promise<{ invoice?: string }> }) {
+export default async function ApprovalDeskPage() {
   let weeklyReport = false;
   let actorId: string;
   try {
@@ -24,10 +24,9 @@ export default async function ApprovalDeskPage({ searchParams }: { searchParams:
     }
     redirect("/login");
   }
-  const id = Number((await searchParams).invoice);
   return (
     <QueryProvider key={actorId}>
-      <ApprovalDeskClient metricsEnabled={sampleVisit()} weeklyReport={weeklyReport} initialInvoice={Number.isSafeInteger(id) && id > 0 ? id : null} />
+      <ApprovalDeskClient metricsEnabled={sampleVisit()} weeklyReport={weeklyReport} />
     </QueryProvider>
   );
 }
