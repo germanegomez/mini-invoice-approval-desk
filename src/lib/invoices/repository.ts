@@ -30,6 +30,7 @@ export interface QueryExecutor {
 }
 
 interface HeaderRow extends Record<string, unknown> {
+  associated_invoice?: InvoiceDetail["associatedInvoice"];
   fecha_inicio_actividades?: string | null;
   extraction_review?: InvoiceDetail["extractionReview"];
   work_reason?: string;
@@ -379,8 +380,13 @@ export async function getInvoiceDetail(
   const headerParts = scopedWhere(scope);
   headerParts.clauses.push(`i.universal_raw_id = ${pushParameter(headerParts, universalRawId)}`);
   const actorParameter = pushParameter(headerParts, actor);
+  const targetScope = { clauses: [] as string[], parameters: headerParts.parameters };
+  addScope(targetScope, scope, "matched");
   const headers = await query<HeaderRow>(`
     SELECT ${HEADER_COLUMNS}, i.fecha_inicio_actividades, portal.invoice_original_link(${actorParameter}::bigint, i.universal_raw_id) IS NOT NULL AS has_original,
+      CASE WHEN ref.associated_invoice IS NOT NULL THEN jsonb_build_object(
+        'printed', ref.associated_invoice->>'printed', 'targetId', matched.universal_raw_id
+      ) END AS associated_invoice,
       (SELECT w.reason FROM portal.supplier_worklist_v1(${actorParameter}::bigint, vendor => i.razon_social_emisor, search_text => i.comp_nro) w
         WHERE w.universal_raw_id = i.universal_raw_id AND w.extraction_revision = i.extraction_revision) AS work_reason,
       portal.extraction_review(${actorParameter}::bigint, i.universal_raw_id)
@@ -389,6 +395,21 @@ export async function getInvoiceDetail(
           FROM portal.supplier_field_details(${actorParameter}::bigint,i.universal_raw_id,i.extraction_revision) p
         ), 'locations', portal.review_field_locations(${actorParameter}::bigint,i.universal_raw_id,i.extraction_revision)) AS extraction_review
       FROM portal.invoices_v1 i
+      LEFT JOIN portal.credit_note_references_v1 ref USING (universal_raw_id, extraction_revision)
+      LEFT JOIN LATERAL (
+        SELECT min(dest.universal_raw_id) AS universal_raw_id
+        FROM portal.invoices_v1 dest
+        WHERE ref.associated_invoice IS NOT NULL
+          AND dest.cuit_emisor = ref.associated_invoice->>'issuerTaxId'
+          AND dest.cuit_emisor ~ '^[0-9]{11}$'
+          AND dest.tipo_comprobante = ref.associated_invoice->>'type'
+          AND dest.tipo_factura = ref.associated_invoice->>'class'
+          AND dest.punto_de_venta ~ '^[0-9]{1,5}$'
+          AND lpad(dest.punto_de_venta,5,'0') = ref.associated_invoice->>'pointOfSale'
+          AND dest.comp_nro ~ '^[0-9]{1,8}$'
+          AND lpad(dest.comp_nro,8,'0') = ref.associated_invoice->>'number'
+        HAVING count(*)=1
+      ) matched ON ${targetScope.clauses.join(" AND ")}
      WHERE ${headerParts.clauses.join(" AND ")}
      LIMIT 1
   `, headerParts.parameters);
@@ -482,6 +503,7 @@ export async function getInvoiceDetail(
   const permissions = await readActorPermissions(query, actor);
   const history = await readInvoiceHistory(query, scope, universalRawId, header.extraction_review);
   const invoice = { ...mapInvoiceSummary(header), hasOriginal: header.has_original === true,
+    associatedInvoice: header.associated_invoice ?? null,
     issuerActivityStart: header.fecha_inicio_actividades ?? null,
     extractionReview: header.extraction_review ?? null, workReason: header.work_reason,
     processingLabel: processingLabel(header.work_reason, header.processing_stage, continuation?.status),

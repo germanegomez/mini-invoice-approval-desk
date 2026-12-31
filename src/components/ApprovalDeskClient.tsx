@@ -90,7 +90,7 @@ export function ApprovalDeskClient({ weeklyReport = false, initialInvoice = null
           </nav>}
         </div>
       </main>
-      <InvoiceDetailDrawer onDirtyChange={setEditing} invoice={detail.data?.data ?? null} isLoading={detail.isLoading} open={selectedId !== null}
+      <InvoiceDetailDrawer onDirtyChange={setEditing} onSelectInvoice={select} invoice={detail.data?.data ?? null} isLoading={detail.isLoading} open={selectedId !== null}
         onOpenChange={open => { if (!open) select(null); }}
         onChanged={async () => { await Promise.all([list.refetch(), detail.refetch()]); }} />
       {/* Footer */}
