@@ -27,7 +27,8 @@ function withoutTestPrefix(value: string | null) {
   return value?.replace(/^SYNTHETIC · /, "") ?? null;
 }
 
-export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoading, onChanged, onDirtyChange }: {
+export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoading, onChanged, onDirtyChange, onSelectInvoice }: {
+  onSelectInvoice(id: number): void;
   invoice: InvoiceDetail | null;
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -143,6 +144,17 @@ export function InvoiceDetailDrawer({ invoice: source, open, onOpenChange, isLoa
               <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </header>
+          {invoice?.associatedInvoice && <div className="border-b border-zinc-200 px-4 py-2 text-sm dark:border-zinc-800">
+            <span className="mr-2 font-medium">Associated invoice</span>
+            {invoice.associatedInvoice.targetId === null ? invoice.associatedInvoice.printed :
+              <a className="underline underline-offset-4" href={`/?invoice=${invoice.associatedInvoice.targetId}`}
+                onClick={event => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  const id = invoice.associatedInvoice?.targetId;
+                  if (id != null) guard(() => onSelectInvoice(id));
+                }}>{invoice.associatedInvoice.printed}</a>}
+          </div>}
           {invoice && <div className={`${preview ? "hidden md:flex" : "flex"} shrink-0 items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 px-3.5 pb-3 sm:pl-[76px] dark:bg-zinc-900 text-xs font-semibold`}>
             {originalUrl ? <>
               <button ref={toggle} aria-expanded={preview} onClick={() => preview ? closePreview() : setPreviewFor(revisionKey)}

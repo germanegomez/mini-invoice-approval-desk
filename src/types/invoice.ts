@@ -144,6 +144,7 @@ export interface ExtractionReview {
 }
 
 export interface InvoiceDetail extends InvoiceSummary {
+  associatedInvoice?: { printed: string; targetId: number | null } | null;
   issuerActivityStart?: string | null;
   extractionReview?: ExtractionReview | null;
   hasOriginal: boolean;
