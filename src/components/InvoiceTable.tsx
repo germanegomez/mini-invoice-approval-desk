@@ -129,7 +129,7 @@ export function InvoiceTable({
                 {/* Total Amount */}
                 <TableCell className="px-2 py-2.5 sm:px-3 sm:py-3.5 text-right">
                   <span className="font-mono font-bold text-xs sm:text-base tabular-nums text-zinc-900 dark:text-zinc-100 tracking-tight whitespace-nowrap">
-                    {inv.currency ? formatCurrency(inv.totalAmount, inv.currency) : "—"}
+                    {formatCurrency(inv.totalAmount, inv.currency)}
                   </span>
                 </TableCell>
 

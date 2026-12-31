@@ -43,7 +43,18 @@ test("currency cards distinguish missing, zero, invalid and multiple amounts", (
   assert.equal(formatCurrency("6528.94", "USD"), "USD\u00a06.528,94");
   assert.equal(formatCurrency("-1200.45", "ARS"), "-$1.200,45");
   assert.equal(formatCurrency("9007199254740993.17", "ARS"), "$9.007.199.254.740.993,17");
-  assert.equal(formatCurrency("25.00", null), "—");
+  assert.doesNotMatch(card([money(null, "2345.67")]), /2\.345,67/);
+});
+
+test("individual amounts without a currency retain the decimal value without a currency label", () => {
+  assert.equal(formatCurrency("2345.67", null), "2.345,67");
+  assert.equal(formatCurrency("0.00", ""), "0,00");
+  assert.equal(formatCurrency(-1234.5, undefined), "-1.234,50");
+  assert.equal(formatCurrency("9007199254740993.17", null), "9.007.199.254.740.993,17");
+  for (const missingOrInvalid of [null, undefined, "", "5oops", NaN, Infinity]) {
+    assert.equal(formatCurrency(missingOrInvalid, null), "—");
+  }
+  assert.equal(formatCurrency("25.00", "??"), "—");
 });
 
 test("continuation display requires the current classified outcome and the authorized actor", () => {
